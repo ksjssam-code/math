@@ -14,6 +14,12 @@ EN.speak = (text, rate) => new Promise(res => {
   } catch (e) { res(); }
 });
 EN.stop = () => { try { speechSynthesis.cancel(); } catch (e) {} };
+/* 파닉스 소리: 글자 이름(알, 아이, 비)이 아니라 글자 소리(르, 이, 브)로 읽어요 */
+EN.PH = {a: 'aah', b: 'buh', c: 'kuh', d: 'duh', e: 'eh', f: 'fuh', g: 'guh', h: 'huh', i: 'ih', j: 'juh', k: 'kuh', l: 'luh', m: 'muh', n: 'nuh', o: 'aw', p: 'puh', q: 'kwuh', r: 'ruh', s: 'suh', t: 'tuh', u: 'uh', v: 'vuh', w: 'wuh', x: 'ks', y: 'yuh', z: 'zuh',
+  sh: 'shuh', ch: 'chuh', th: 'thuh', wh: 'wuh', ck: 'kuh', ph: 'fuh', qu: 'kwuh', ng: 'ng'};
+EN.sounds = w => { w = String(w).toLowerCase(); const out = []; for (let i = 0; i < w.length;) { const two = w.slice(i, i + 2); if (EN.PH[two] && two.length === 2) { out.push(two); i += 2; } else { out.push(w[i]); i++; } } return out.filter(s => /[a-z]/.test(s)); };
+EN.phon = s => EN.speak(EN.PH[String(s).toLowerCase()] || s, 0.7);
+EN.sayLetters = async (w, gap = 250) => { for (const s of EN.sounds(w)) { await EN.phon(s); await new Promise(r => setTimeout(r, gap)); } };
 EN.seq = async (list, gap = 350) => { EN.stop(); for (const t of list) { await EN.speak(t); await new Promise(r => setTimeout(r, gap)); } };
 EN.btn = (text, label, big) => h('button', {class: 'en-play' + (big ? ' big' : ''), onclick: (e) => { e.stopPropagation(); EN.stop(); EN.speak(text); }}, label || '🔊');
 

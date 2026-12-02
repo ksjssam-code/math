@@ -153,7 +153,7 @@ function learn(U, done) {
     fam.append(h('div', {class: 'en-fam-head'}, h('span', {class: 'en-rime-big', style: `color:${U.color}`}, U.se ? rime : '-' + rime), U.se ? '' : EN.btn(rime, '🔊'),
       h('button', {class: 'g1-btn ghost', onclick: () => EN.seq([rime, ...words.flatMap(w => [w])])}, '▶ 차례로 듣기')));
     const row = h('div', {class: 'en-cards'});
-    words.forEach(w => row.append(h('button', {class: 'en-card', onclick: async () => { EN.stop(); if (U.se) { await EN.speak(w); await EN.speak(w, 0.55); } else { await EN.speak(onset(w)); await EN.speak(rime); await EN.speak(w); } heard.add(w); upd(); }},
+    words.forEach(w => row.append(h('button', {class: 'en-card', onclick: async () => { EN.stop(); if (U.se) { await EN.speak(w); await EN.speak(w, 0.55); } else { await EN.sayLetters(w); await EN.speak(w); } heard.add(w); upd(); }},
       h('div', {class: 'en-pic'}, pic(w)), h('div', {class: 'en-word', html: wordHTML(w, U.color, U)}))));
     fam.append(row); root.append(fam);
   });
@@ -228,7 +228,7 @@ function storyWrite(U, done) {
     const card = h('div', {class: 'g1-prob'});
     const slots = h('div', {class: 'en-slots'}); const tileRow = h('div', {class: 'en-tiles'}); const fb = h('div', {class: 'g1-fb'});
     const draw = () => { slots.innerHTML = ''; letters.forEach((_, i) => slots.append(h('span', {class: 'en-slot' + (typed[i] ? ' full' : '')}, typed[i] ? typed[i].c : ''))); };
-    tiles.forEach((c, i) => { const b = h('button', {class: 'en-tile', onclick: () => { if (b.disabled || typed.length >= letters.length) return; typed.push({c, b}); b.disabled = true; draw(); EN.speak(c); if (typed.length === letters.length) test(); }}, c); tileRow.append(b); });
+    tiles.forEach((c, i) => { const b = h('button', {class: 'en-tile', onclick: () => { if (b.disabled || typed.length >= letters.length) return; typed.push({c, b}); b.disabled = true; draw(); EN.phon(c); if (typed.length === letters.length) test(); }}, c); tileRow.append(b); });
     function test() {
       const ans = typed.map(t => t.c).join('');
       const ok = ans === w;

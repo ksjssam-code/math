@@ -150,8 +150,8 @@ function learn(U, done) {
   root.append(G1.say(`카드를 눌러 소리를 듣고 <b>따라 말해요</b>. 모든 단어를 한 번씩 들으면 별을 받아요!`));
   Object.entries(U.fam).forEach(([rime, words]) => {
     const fam = h('div', {class: 'en-fam'});
-    fam.append(h('div', {class: 'en-fam-head'}, h('span', {class: 'en-rime-big', style: `color:${U.color}`}, U.se ? rime : '-' + rime), U.se ? '' : EN.btn(rime, '🔊'),
-      h('button', {class: 'g1-btn ghost', onclick: () => EN.seq([rime, ...words.flatMap(w => [w])])}, '▶ 차례로 듣기')));
+    fam.append(h('div', {class: 'en-fam-head'}, h('span', {class: 'en-rime-big', style: `color:${U.color}`}, U.se ? rime : '-' + rime), U.se ? '' : h('button', {class: 'en-play', onclick: async e => { e.stopPropagation(); EN.stop(); await EN.sayLetters(rime); await EN.speak(rime); }}, '🔊'),
+      h('button', {class: 'g1-btn ghost', onclick: async () => { EN.stop(); if (!U.se) { await EN.sayLetters(rime); await new Promise(r => setTimeout(r, 300)); } await EN.seq(U.se ? [rime, ...words] : words); }}, '▶ 차례로 듣기')));
     const row = h('div', {class: 'en-cards'});
     words.forEach(w => row.append(h('button', {class: 'en-card', onclick: async () => { EN.stop(); if (U.se) { await EN.speak(w); await EN.speak(w, 0.55); } else { await EN.sayLetters(w); await EN.speak(w); } heard.add(w); upd(); }},
       h('div', {class: 'en-pic'}, pic(w)), h('div', {class: 'en-word', html: wordHTML(w, U.color, U)}))));

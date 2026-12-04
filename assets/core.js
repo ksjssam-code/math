@@ -262,7 +262,7 @@ function renderProblem(p, num, opts={}){
     }else if(f.kind==='frac'){
       /* 분수 입력: ans={w,n,d} (w는 대분수의 자연수 부분). f.eq=true면 크기가 같은 분수도 정답, f.irr=true면 기약분수만 정답 */
       const mk=(ph)=>{const i=h('input',{class:'ans fin',inputmode:'numeric',placeholder:ph});i.addEventListener('keydown',e=>{if(e.key==='Enter') checkBtn.click()});return i};
-      const wIn=f.ans.w!=null||f.mixed?mk(''):null,nIn=mk('분자'),dIn=mk('분모');
+      const wIn=f.ans.w!=null||f.mixed?mk('자연수'):null,nIn=mk('분자'),dIn=mk('분모');
       const wrap=h('span',{class:'fin-wrap'},wIn||'',h('span',{class:'fin-st'},nIn,h('i'),dIn));
       lab.append(wrap);const ins=[wIn,nIn,dIn].filter(Boolean);
       const val=()=>{const w=wIn?(parseNums(wIn.value)[0]||0):0,n=parseNums(nIn.value)[0],d=parseNums(dIn.value)[0];return {w,n,d}};

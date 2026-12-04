@@ -184,3 +184,13 @@ table.t th{background:#F7F1E6;font-weight:400;font-family:Jua}
 .prob.retry{border-color:#FFC98A}
 
 .askbox{margin-top:8px;display:flex;flex-direction:column;gap:6px}.askbox textarea{width:100%;font:inherit;padding:8px;border-radius:10px;border:1.5px solid #DDE3EE}
+
+/* 분수 */
+.frw{display:inline-flex;align-items:center;gap:2px;vertical-align:middle;margin:0 2px}
+.fr{display:inline-flex;flex-direction:column;align-items:center;line-height:1.1;font-size:.92em;vertical-align:middle}
+.fr>span{padding:0 3px}.fr>span:first-child{border-bottom:1.6px solid currentColor}
+.fin-wrap{display:inline-flex;align-items:center;gap:4px}
+.fin-st{display:inline-flex;flex-direction:column;align-items:center;gap:3px}
+.fin-st>i{display:block;width:100%;height:2px;background:var(--ink,#333)}
+input.ans.fin{width:64px;text-align:center;padding:4px 6px}
+.fin-wrap>input.ans.fin{width:48px}

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>약분과 통분 탐구실 · 수학 5-1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css?v=202612050746">
+<style>
+.fbar{display:flex;border:2px solid var(--coral);border-radius:6px;height:34px;overflow:hidden;margin:6px 0;background:#fff}
+.fbar i{flex:1;border-right:1.5px dashed #E7B9A6}.fbar i:last-child{border-right:none}
+.fbar.click i{cursor:pointer}.fbar i.on{background:#FFD3BF}
+.tank{width:90px;height:140px;border:3px solid var(--sky);border-radius:14px;position:relative;overflow:hidden;background:#fff;flex:none;display:flex;align-items:center;justify-content:center}
+.tank .water{position:absolute;left:0;right:0;bottom:0;background:#BFE3FF}.tank span{position:relative;font-size:20px}
+.flist{display:flex;flex-wrap:wrap;gap:6px;flex:1}.flist>span{background:#F7F3EC;border-radius:10px;padding:4px 8px}.flist>span.match{background:#FFE88A;font-weight:bold}
+.nline{position:relative;height:56px;margin:26px 18px 44px;border-bottom:3px solid #555}
+.nline .tick{position:absolute;bottom:-12px;transform:translateX(-50%);width:22px;height:22px;border-radius:50%;border:2px solid #555;background:#fff;font-size:11px;padding:0;cursor:pointer}
+.nline .tick.on{background:var(--mint);color:#fff;width:auto;min-width:30px;border-radius:10px;padding:0 4px}
+.nline .nl0,.nline .nl1{position:absolute;bottom:-40px;font-weight:bold}.nline .nl0{left:-4px}.nline .nl1{right:-4px}
+.fbl{width:46px;text-align:center;flex:none}
+</style>
+</head>
+<body>
+<div class="top"><div class="in">
+  <a class="brand" href="../"><div class="logo" style="background:var(--mint)">분</div><div><b>약분과 통분 탐구실</b><small>수학 5-1 · 4단원 · 단원 목록으로</small></div></a>
+  <nav class="nav" id="nav">
+    <a href="#home" data-r="home">탐구 지도</a>
+    <a href="#challenge" data-r="challenge">심화 유형</a>
+    <a href="#top-level" data-r="top-level">최상위 도전</a>
+    <a href="#essay" data-r="essay">서술형</a>
+    <a href="#notes" data-r="notes">발견 노트</a>
+  </nav>
+  <span id="who"></span>
+</div></div>
+<main class="wrap" id="app"></main>
+<div class="toast" id="toast"></div>
+<script>window.UNIT={id:"u4",title:"5-1 4. 약분과 통분"};</script>
+<script src="../config.js?v=202612050746"></script>
+<script src="../assets/core.js?v=202612050746"></script>
+<script src="unit.js?v=202612050746"></script>
+</body>
+</html>

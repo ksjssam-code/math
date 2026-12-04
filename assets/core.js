@@ -228,6 +228,8 @@ function h(tag,attrs={},...kids){
   for(const kid of kids.flat()){ if(kid==null||kid===false) continue; el.append(kid.nodeType?kid:document.createTextNode(kid)); }
   return el;
 }
+/* 분수 표시: fr(3,4) ➜ ¾ 세로 분수, fr(3,4,2) ➜ 2¾ */
+function fr(n,d,w){return `<span class="frw">${w?`<span class="frn">${w}</span>`:''}<span class="fr"><span>${n}</span><span>${d}</span></span></span>`}
 function parseNums(s){return (String(s).match(/-?\d+/g)||[]).map(Number)}
 function sameSet(a,b){if(a.length!==b.length)return false;const x=[...a].sort((p,q)=>p-q),y=[...b].sort((p,q)=>p-q);return x.every((v,i)=>v===y[i])}
 
@@ -257,6 +259,21 @@ function renderProblem(p, num, opts={}){
       });
       lab.append(box);
       getters.push({el:box,check:()=>f.kind==='choice'?(sel.size===1&&[...sel][0]===f.ans):sameSet([...sel],f.ans)});
+    }else if(f.kind==='frac'){
+      /* 분수 입력: ans={w,n,d} (w는 대분수의 자연수 부분). f.eq=true면 크기가 같은 분수도 정답, f.irr=true면 기약분수만 정답 */
+      const mk=(ph)=>{const i=h('input',{class:'ans fin',inputmode:'numeric',placeholder:ph});i.addEventListener('keydown',e=>{if(e.key==='Enter') checkBtn.click()});return i};
+      const wIn=f.ans.w!=null||f.mixed?mk(''):null,nIn=mk('분자'),dIn=mk('분모');
+      const wrap=h('span',{class:'fin-wrap'},wIn||'',h('span',{class:'fin-st'},nIn,h('i'),dIn));
+      lab.append(wrap);const ins=[wIn,nIn,dIn].filter(Boolean);
+      const val=()=>{const w=wIn?(parseNums(wIn.value)[0]||0):0,n=parseNums(nIn.value)[0],d=parseNums(dIn.value)[0];return {w,n,d}};
+      getters.push({el:wrap,inputs:ins,text:()=>{const v=val();return (v.w?v.w+' ':'')+(nIn.value||'?')+'/'+(dIn.value||'?')},
+        empty:()=>!nIn.value.trim()&&!dIn.value.trim(),
+        check:()=>{const v=val();const A=f.ans;if(v.n==null||!v.d)return false;
+          if(f.eq){return (v.w*v.d+v.n)*A.d===((A.w||0)*A.d+A.n)*v.d && (!f.irr||M.gcd(v.n,v.d)===1)}
+          return v.n===A.n&&v.d===A.d&&v.w===(A.w||0)}});
+    }else if(f.kind==='dec'){
+      const inp=h('input',{class:'ans',inputmode:'decimal'});inp.addEventListener('keydown',e=>{if(e.key==='Enter') checkBtn.click()});lab.append(inp);
+      getters.push({el:inp,check:()=>{const v=parseFloat(String(inp.value).replace(/[^0-9.\-]/g,''));return !isNaN(v)&&Math.abs(v-f.ans)<1e-9}});
     }else if(f.kind==='select'){
       const s=h('select',{class:'ans'},h('option',{value:''},'선택'),...f.options.map(o=>h('option',{value:o},o)));
       lab.append(s);
@@ -281,7 +298,7 @@ function renderProblem(p, num, opts={}){
   /* 채점: 기회는 무제한. 풀이는 엄마 모드에서만 보이고(베껴 쓰기 방지),
      두 번 틀리면 '엄마에게 물어보기', 세 번 틀리면 '비슷한 새 문제'도 나와요. 시도 횟수는 시트에 남아요. */
   let tries=0,hintIdx=0,saw=false,wrongs=0;
-  const ansText=()=>getters.map(g=>g.el.tagName==='INPUT'||g.el.tagName==='SELECT'?g.el.value:[...g.el.querySelectorAll('.sel')].map(b=>b.textContent).join('/')).join(' | ');
+  const ansText=()=>getters.map(g=>g.text?g.text():g.el.tagName==='INPUT'||g.el.tagName==='SELECT'?g.el.value:[...g.el.querySelectorAll('.sel')].map(b=>b.textContent).join('/')).join(' | ');
   const MOM=isMom();
   const regenRow=()=>{if(opts.regen&&!card.querySelector('.regen'))card.append(h('div',{class:'row regen',style:'margin-top:8px'},h('button',{class:'btn small',type:'button',onclick:()=>{const p2=opts.regen();const c2=renderProblem(p2,num,opts);card.replaceWith(c2);c2.scrollIntoView({behavior:'smooth',block:'center'})}},'🔁 비슷한 새 문제로 다시 도전')))};
   // 풀이는 엄마 모드에서만. 아이는 두 번 틀리면 '엄마에게 물어보기'
@@ -304,9 +321,9 @@ function renderProblem(p, num, opts={}){
   const checkBtn=h('button',{class:'btn small',type:'button',onclick:()=>{
     if(card.classList.contains('solved'))return;
     const res=getters.map(g=>g.check());
-    if(getters.every(g=>(g.el.tagName==='INPUT'||g.el.tagName==='SELECT')?!g.el.value.trim():!g.el.querySelector('.sel'))){fb.className='fb show info';fb.innerHTML='답을 먼저 써 보세요. ✏️';return}
+    if(getters.every(g=>g.empty?g.empty():(g.el.tagName==='INPUT'||g.el.tagName==='SELECT')?!g.el.value.trim():!g.el.querySelector('.sel'))){fb.className='fb show info';fb.innerHTML='답을 먼저 써 보세요. ✏️';return}
     tries++;
-    getters.forEach((g,i)=>{if(g.el.tagName==='INPUT'||g.el.tagName==='SELECT'){g.el.classList.toggle('right',res[i]);g.el.classList.toggle('wrong',!res[i])}});
+    getters.forEach((g,i)=>{if(g.inputs)g.inputs.forEach(x=>{x.classList.toggle('right',res[i]);x.classList.toggle('wrong',!res[i])});if(g.el.tagName==='INPUT'||g.el.tagName==='SELECT'){g.el.classList.toggle('right',res[i]);g.el.classList.toggle('wrong',!res[i])}});
     const ok=res.every(Boolean);
     const credit=ok;void saw;
     fb.className='fb show '+(credit?'good':ok?'info':'bad');

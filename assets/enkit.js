@@ -38,7 +38,7 @@ EN.btn = (text, label, big) => h('button', {class: 'en-play' + (big ? ' big' : '
 EN.activeTyper = null;
 document.addEventListener('keydown', e => { const t = EN.activeTyper; if (!t || !document.body.contains(t.el)) return; if (/^[a-zA-Z]$/.test(e.key)) { t.key(e.key.toLowerCase()); e.preventDefault(); } else if (e.key === 'Backspace') { t.key('⌫'); e.preventDefault(); } });
 function typer(word, opt = {}) {
-  const pre = opt.prefix || ''; const need = word.slice(pre.length).toLowerCase(); let typed = []; let done = false;
+  const pre = opt.prefix || ''; const need = word.slice(pre.length).toLowerCase(); let typed = []; let done = false; let fails = 0;
   const el = h('div', {class: 'en-typer'}); const slots = h('div', {class: 'en-slots'}); const fb = h('div', {class: 'g1-fb'});
   const draw = () => { slots.innerHTML = ''; pre.split('').forEach(c => slots.append(h('span', {class: 'en-slot given'}, c))); for (let i = 0; i < need.length; i++) slots.append(h('span', {class: 'en-slot' + (typed[i] ? ' full' : '') + (i === typed.length && !done ? ' cur' : '')}, typed[i] || '')); };
   const kb = h('div', {class: 'en-kb'});
@@ -52,6 +52,7 @@ function typer(word, opt = {}) {
     const ok = typed.join('') === need;
     logEvent('attempt', {tag: opt.tag || '철자 쓰기', q: opt.q || word, ok: ok ? 'O' : 'X', answer: pre + typed.join('')});
     if (ok) { done = true; el.classList.add('done'); fb.className = 'g1-fb good'; fb.textContent = G1.pick(['Great! 🎉', 'Good job! 🌟', 'Perfect! 👏']); G1.tone(true); EN.speak(word); kb.remove(); opt.onDone && opt.onDone(); }
+    else if (opt.maxTries && ++fails >= opt.maxTries) { done = true; el.classList.add('done'); fb.className = 'g1-fb bad'; fb.innerHTML = '이번 문제는 틀렸어요. 끝나고 다시 확인해요.'; G1.tone(false); kb.remove(); opt.onFail && opt.onFail(); }
     else { fb.className = 'g1-fb bad'; fb.innerHTML = '다시 써 볼까요? ' + (opt.hintSound !== false ? '🔊 를 눌러 소리를 들어 봐요.' : ''); G1.tone(false); el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); setTimeout(() => { typed = []; draw(); }, 700); }
   }
   el.append(slots, kb, fb); draw(); EN.activeTyper = api; el.addEventListener('click', () => EN.activeTyper = api);

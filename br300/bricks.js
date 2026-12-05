@@ -13,7 +13,7 @@ const PARTS = [
   {k: 'grammar', n: '🧩 Grammar', d: '이 단원의 문법 익히기 (6문제)'},
   {k: 'think', n: '✍️ Think & Write', d: '내 생각 쓰기 (엄마에게 전달돼요)'},
   {k: 'test', n: '📝 Unit Test', d: '단원 평가 유형 10문제 (한 번에 맞힌 것만 점수)'},
-  {k: 'game', n: '🎮 Word Game', d: '영어-뜻 짝 맞추기'},
+  {k: 'game', n: '🎮 Word Game', d: '한 번에 고르는 단어 게임 (8개 이상 통과)'},
 ];
 function giveStar(U, k, label) { if (!S.explore[key(U, k)]) { S.explore[key(U, k)] = 1; save(); toast(`⭐ Unit ${U.n} ${label} 완료!`); logEvent('star', {tag: `Unit ${U.n} ${label}`, q: 'Bricks Reading 300'}); } }
 function addWrong(w) { S.wrong = S.wrong || {}; S.wrong[w[0]] = w; save(); }
@@ -57,29 +57,55 @@ function wordsTab(U, done) {
   return root;
 }
 function wordQuiz(U, done) {
+  /* 10문제, 문제마다 기회 2번. 두 번 틀리면 틀린 문제로 넘어가요. 8문제 이상 맞혀야 완료(별) */
+  const PASS = 8, TRY = 2;
   const ws = SH(U.v); const others = (w, n) => SH(U.v.filter(x => x !== w)).slice(0, n);
-  const steps = [];
-  const mc = (w, kind) => next => {
+  const steps = []; const wrongs = []; let right = 0;
+  const mc = (w, kind) => (next) => {
     let opts, ans, q;
     if (kind === 'ko') { opts = SH([w, ...others(w, 3)]); ans = opts.indexOf(w); q = `<b class="br-big">${w[0]}</b> 의 뜻은?`; opts = opts.map(x => x[2]); }
     else if (kind === 'en') { opts = SH([w, ...others(w, 3)]); ans = opts.indexOf(w); q = `<b>“${w[2]}”</b> 을(를) 영어로?`; opts = opts.map(x => `<span class="br-opt">${x[0]}</span>`); }
     else { const c = cloze(w); opts = SH([w, ...others(w, 3)]); ans = opts.indexOf(w); q = `빈칸에 알맞은 단어는? <span class="small">(모양이 조금 바뀔 수 있어요)</span><br><span class="br-sent">${c.text}</span>`; opts = opts.map(x => `<span class="br-opt">${x[0]}</span>`); }
-    let wrongOnce = false;
-    const card = G1.problem({id: 'br-q-' + Math.random().toString(36).slice(2), tag: `Unit ${U.n} 단어 퀴즈`, q, choices: {options: opts, ans}, sol: `${w[0]} = ${w[2]}<br>${w[3]}`, solAfter: true}, {onSolve: () => { if (!wrongOnce) removeWrong(w); next(); }});
-    setTimeout(() => card.querySelectorAll('.g1-choice').forEach(b => b.addEventListener('click', () => setTimeout(() => { if (b.classList.contains('no')) { wrongOnce = true; addWrong(w); } }, 0))), 0);
-    return card;
+    const c = h('div', {class: 'g1-prob'}); const fb = h('div', {class: 'g1-fb'}); const list = h('div', {class: 'br-opts'}); let tries = 0, over = false;
+    c.append(h('div', {class: 'br-tq', html: q}), h('div', {class: 'small'}, `기회 ${TRY}번! 잘 생각하고 골라요.`), list, fb);
+    opts.forEach((o, i) => list.append(h('button', {class: 'br-optbtn', html: o, onclick: (e) => {
+      if (over || e.currentTarget.disabled) return; tries++; const ok = i === ans;
+      logEvent('attempt', {tag: `Unit ${U.n} 단어 퀴즈`, q: q.replace(/<[^>]+>/g, ' ').slice(0, 120), ok: ok ? 'O' : 'X', tries, answer: o.replace(/<[^>]+>/g, '')});
+      if (ok) { over = true; right++; e.currentTarget.classList.add('ok'); fb.className = 'g1-fb good'; fb.innerHTML = (tries === 1 ? '정답! 🎯 ' : '맞았어요! ') + `<span class="small">${w[0]} = ${w[2]}</span>`; G1.tone(true); if (tries === 1) removeWrong(w); else addWrong(w); setTimeout(next, 900); }
+      else { e.currentTarget.classList.add('no'); e.currentTarget.disabled = true; G1.tone(false); addWrong(w);
+        if (tries >= TRY) { over = true; wrongs.push({q, right: `${w[0]} = ${w[2]}`}); fb.className = 'g1-fb bad'; fb.innerHTML = '이번 문제는 틀렸어요. 끝나고 다시 확인해요.'; setTimeout(next, 1100); }
+        else { fb.className = 'g1-fb bad'; fb.innerHTML = '한 번 더 생각해 봐요. 기회가 1번 남았어요.'; } }
+    }})));
+    return c;
   };
   const spell = w => next => {
     const c = h('div', {class: 'g1-prob'});
-    c.append(h('div', {class: 'br-big'}, `“${w[2]}”`), h('div', {class: 'small', style: 'margin:4px 0'}, '뜻을 보고 영어 단어를 써요. 모르면 🔊 를 눌러 들어 봐요.'), EN.btn(w[0], '🔊 듣기'),
-      typer(w[0], {tag: `Unit ${U.n} 철자`, q: w[0], onDone: next}).el);
+    c.append(h('div', {class: 'br-big'}, `“${w[2]}”`), h('div', {class: 'small', style: 'margin:4px 0'}, `뜻을 보고 영어 단어를 써요. 기회 ${TRY}번! 모르면 🔊 를 눌러 들어 봐요.`), EN.btn(w[0], '🔊 듣기'),
+      typer(w[0], {tag: `Unit ${U.n} 철자`, q: w[0], maxTries: TRY, onDone: () => { right++; next(); }, onFail: () => { wrongs.push({q: `“${w[2]}” 철자 쓰기`, right: w[0]}); addWrong(w); setTimeout(next, 1100); }}).el);
     return c;
   };
   ws.slice(0, 3).forEach(w => steps.push(mc(w, 'ko')));
   ws.slice(3, 6).forEach(w => steps.push(mc(w, 'en')));
   const cl = ws.filter(w => cloze(w)); SH(cl).slice(0, 2).forEach(w => steps.push(mc(w, 'cloze')));
   const sp = ws.filter(single); SH(sp).slice(0, 10 - steps.length).forEach(w => steps.push(spell(w)));
-  return stepRunner(steps, done);
+  const root = h('div'); const prog = h('div', {class: 'g1-progress'}); const slot = h('div'); let i = 0;
+  const draw = () => { prog.innerHTML = ''; steps.forEach((_, k) => prog.append(h('span', {class: k < i ? 'on' : ''}, k < i ? '●' : '○'))); };
+  function show() {
+    draw(); slot.innerHTML = '';
+    if (i >= steps.length) {
+      const pass = right >= Math.min(PASS, steps.length);
+      slot.append(h('div', {class: 'g1-big', style: 'text-align:center;margin:16px 0'}, `${right} / ${steps.length} ${pass ? '🎉' : '💪'}`),
+        h('div', {style: 'text-align:center'}, pass ? 'Words 완료! 별을 받았어요.' : `${PASS}문제 이상 맞혀야 완료예요. 단어 카드를 다시 보고 도전해요!`),
+        h('div', {style: 'text-align:center;margin-top:10px'}, h('button', {class: 'g1-btn', onclick: () => root.replaceWith(wordQuiz(U, done))}, '🔄 새 퀴즈 보기')));
+      if (wrongs.length) { slot.append(h('h3', {style: 'margin-top:14px'}, `📝 틀린 단어 (${wrongs.length}개) — 🔁 다시 볼 단어에도 들어갔어요`)); wrongs.forEach(x => slot.append(h('div', {class: 'g1-sol', style: 'margin-top:6px', html: `${x.q}<br>⭕ <b>${x.right}</b>`}))); }
+      logEvent('score', {tag: '전체 채점', q: `Bricks Unit ${U.n} 단어 퀴즈`, ok: pass ? 'O' : 'X', answer: `${right}/${steps.length}`});
+      if (pass) done();
+      return;
+    }
+    slot.append(steps[i](() => { i++; show(); }));
+  }
+  root.append(G1.say(`단어 퀴즈 ${steps.length}문제! 문제마다 기회는 2번, ${PASS}문제 이상 맞히면 완료예요.`), prog, slot); show();
+  return root;
 }
 
 /* ---------------- 📚 Reading Check ---------------- */
@@ -259,11 +285,21 @@ function grammarTab(U, done) {
 
 /* ---------------- 🎮 Word Game ---------------- */
 function gameTab(U, done) {
-  const ws = SH(U.v).slice(0, 5);
-  const root = h('div');
-  root.append(G1.match(ws.map(w => [w[0], w[2]]), done, '🃏 영어 단어와 뜻 짝 맞추기!'));
+  /* 단원 평가처럼: 문제마다 한 번만 고르고, 정답은 끝난 뒤 확인. 8문제 이상 맞히면 통과 */
+  const mk = () => {
+    const V = SH(U.v); const pick = (w, n) => SH(U.v.filter(x => x !== w && x[2] !== w[2])).slice(0, n);
+    const items = [...Array(10).keys()].map(k => { const w = V[k % V.length];
+      const kind = k % 3; const opts = SH([w, ...pick(w, 3)]);
+      if (kind === 0) return {type: 'mc', q: `<b class="br-big">${w[0]}</b> 의 뜻은?`, opts: opts.map(x => x[2]), ans: opts.indexOf(w), sol: `${w[0]} = ${w[2]}`};
+      if (kind === 1) return {type: 'mc', q: `<b>“${w[2]}”</b> 을(를) 영어로?`, opts: opts.map(x => x[0]), ans: opts.indexOf(w), sol: `${w[0]} = ${w[2]}`};
+      return {type: 'mc', q: `🎧 듣고 뜻을 고르세요. <button class="g1-btn ghost" onclick="EN.speak(${JSON.stringify(w[0]).replace(/"/g, '&quot;')})">🔊 듣기</button>`, opts: opts.map(x => x[2]), ans: opts.indexOf(w), sol: `${w[0]} = ${w[2]}`};
+    });
+    return runTest(items, {label: `Unit ${U.n} 단어 게임`, note: `Bricks Unit ${U.n} 단어 게임`, pass: 8, done, again: mk,
+      intro: `🎮 단어 게임 ${items.length}문제! 문제마다 <b>한 번만</b> 고를 수 있어요. 8문제 이상 맞히면 통과!`});
+  };
+  const root = h('div'); root.append(mk());
   const more = (WL[U.n] || []).filter(([en]) => !U.v.some(w => w[0].toLowerCase() === en.toLowerCase()));
-  if (more.length >= 5) root.append(h('div', {style: 'margin-top:18px'}), G1.match(SH(more).slice(0, 5).map(([en, ko]) => [en, ko.split(/,|\//)[0].trim()]), () => toast('📒 단어장 단어도 척척! 👏'), '📒 보너스: 책 단어장 단어 짝 맞추기'));
+  if (more.length >= 5) root.append(h('div', {style: 'margin-top:24px'}), G1.match(SH(more).slice(0, 5).map(([en, ko]) => [en, ko.split(/,|\//)[0].trim()]), () => toast('📒 단어장 단어도 척척! 👏'), '📒 보너스: 책 단어장 단어 짝 맞추기 (별과는 상관없어요)'));
   return root;
 }
 

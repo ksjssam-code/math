@@ -313,11 +313,17 @@ function renderProblem(p, num, opts={}){
       if(!opts.silent)logEvent('attempt',{tag:p.tag||'',q:stripHtml(p.q),ok:'엄마에게 질문',tries,answer:ansText()});
     }},'보내기'));
   }},'📮 엄마에게 물어보기');
+  /* 힌트는 바로 열리지 않아요: 먼저 혼자 풀어 채점해 보고, 틀릴 때마다 힌트가 하나씩 열려요 (엄마 모드는 모두 열림) */
+  let usedHints=0;
   const hintBtn=h('button',{class:'btn ghost small',type:'button',onclick:()=>{
     if(!p.hints||!p.hints.length){hint.innerHTML='이 문제는 힌트 없이 도전해 봐요!';hint.style.display='block';return}
-    hint.innerHTML='💡 '+p.hints.slice(0,hintIdx+1).map((x,i)=>`<div>${i+1}. ${x}</div>`).join('');
-    hint.style.display='block'; if(hintIdx<p.hints.length-1) hintIdx++;
-  }},'힌트');
+    const open=MOM?p.hints.length:Math.min(wrongs,p.hints.length);
+    if(open===0){hint.innerHTML='🔒 먼저 혼자 생각해서 답을 쓰고 채점해 보세요. 한 번 도전하면 힌트 1이 열려요.<br><span class="small">문제를 다시 읽고, 알고 있는 것과 구해야 하는 것을 찾아보세요.</span>';hint.style.display='block';return}
+    usedHints=Math.max(usedHints,open);
+    hint.innerHTML='💡 '+p.hints.slice(0,open).map((x,i)=>`<div>${i+1}. ${x}</div>`).join('')+(open<p.hints.length?`<div class="small">🔒 다음 힌트는 한 번 더 도전하면 열려요.</div>`:'');
+    hint.style.display='block';
+  }},MOM?'힌트':'🔒 힌트');
+  const unlockHint=()=>{if(p.hints&&p.hints.length&&wrongs<=p.hints.length){hintBtn.textContent='💡 힌트 '+Math.min(wrongs,p.hints.length);hint.style.display='none'}};
   const checkBtn=h('button',{class:'btn small',type:'button',onclick:()=>{
     if(card.classList.contains('solved'))return;
     const res=getters.map(g=>g.check());
@@ -328,10 +334,10 @@ function renderProblem(p, num, opts={}){
     const credit=ok;void saw;
     fb.className='fb show '+(credit?'good':ok?'info':'bad');
     if(credit){card.classList.remove('retry');fb.innerHTML=(tries===1?'한 번에 정답! 🎯 ':tries===2?'두 번째에 정답! 👏 ':`${tries}번 만에 해냈어요! 포기하지 않았네요 💪 `)+(p.praise||'어떻게 풀었는지 설명해 보세요.');card.classList.add('solved');card.firstTry=tries===1;markSolved(p.id);if(opts.onSolve)opts.onSolve();}
-    else{wrongs++;
-      if(wrongs===1)fb.innerHTML='다시 생각해 볼까요? 힌트를 눌러 보세요. 💡';
+    else{wrongs++;unlockHint();
+      if(wrongs===1)fb.innerHTML=(p.hints&&p.hints.length)?'다시 생각해 볼까요? 이제 힌트 1이 열렸어요. 💡':'다시 생각해 볼까요?';
       else{fb.innerHTML=`아직이에요 (${wrongs}번째). 힌트를 다시 읽고 계속 도전해도 되고, 막히면 엄마에게 물어봐요.`;card.classList.add('retry');if(!MOM)askBtn.classList.remove('hide');if(wrongs>=3)regenRow();}}
-    if(!opts.silent) logEvent('attempt',{tag:p.tag||'',q:stripHtml(p.q),ok:ok?'O':'X',tries,answer:ansText()});
+    if(!opts.silent) logEvent('attempt',{tag:p.tag||'',q:stripHtml(p.q),ok:ok?'O':'X',tries,answer:ansText()+(usedHints?` (힌트 ${usedHints}개 봄)`:'')});
   }},'채점');
   card.grade=()=>{if(card.classList.contains('solved'))return true;checkBtn.click();return card.classList.contains('solved')};
   card.append(h('div',{class:'acts'},checkBtn,hintBtn,askBtn,solBtn),fb,askBox,hint,sol);

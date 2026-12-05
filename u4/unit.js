@@ -569,19 +569,30 @@ const ESSAY=[
 ];
 
 function renderChallenge(){
-  app.append(h('section',{class:'lesson-head',style:'--c:var(--grape)'},h('div',{class:'kicker'},'심화 유형'),h('h1',{},'유형별로 생각하는 방법 익히기'),h('p',{},'대표 문제는 단계를 하나씩 해결하며 풀고, 유사 문제는 스스로! 문제는 누를 때마다 숫자가 바뀌어요.')));
+  app.append(h('section',{class:'lesson-head',style:'--c:var(--grape)'},h('div',{class:'kicker'},'심화 유형'),h('h1',{},'유형별로 생각하는 방법 익히기'),h('p',{},'대표 문제는 먼저 혼자 풀어 보고, 막히면 단계별로 풀고, 유사 문제는 스스로! 문제는 누를 때마다 숫자가 바뀌어요.')));
   const g=h('div',{class:'grid g2'});const detail=h('div',{style:'margin-top:20px'});
   TYPES.forEach(T=>{const done=solvedCount(`ch-${T.no}-`);const c=h('div',{class:'card type-card',onclick:()=>{showType(T);detail.scrollIntoView({behavior:'smooth'})}});
-    c.innerHTML=`<span class="tn">유형 ${T.no}</span><h4>${T.title}</h4><p>${T.tip.slice(0,52)}…</p><div class="small" style="margin-top:6px">해결: ${done}문제</div>`;g.append(c)});
+    c.innerHTML=`<span class="tn">유형 ${T.no}</span><h4>${T.title}</h4><div class="small" style="margin-top:6px">해결: ${done}문제</div>`;g.append(c)});
   app.append(g,detail);
   function showType(T){
     detail.innerHTML='';
     detail.append(h('div',{class:'section-title'},h('h2',{},`유형 ${T.no}. ${T.title}`)));
-    detail.append(h('div',{class:'concept'},h('h4',{},'💭 생각하기'),h('div',{},T.tip)));
-    // 대표 문제 단계형
+    // 대표 문제: 먼저 혼자 풀기 → 틀리면 '생각하기'와 '단계별로 풀기'가 열려요 (엄마 모드는 처음부터 열림)
+    const tipBox=h('div',{class:'concept'},h('h4',{},'💭 생각하기'),h('div',{},T.tip));
     const c=h('div',{class:'card'});detail.append(c);
-    c.append(h('div',{class:'jua',style:'color:var(--grape);font-size:19px'},'대표 문제 — 단계별로 해결하기'),h('p',{html:T.main.q}));
-    const stp=h('div',{class:'stepper'});c.append(stp);
+    c.append(h('div',{class:'jua',style:'color:var(--grape);font-size:19px'},'대표 문제 — 먼저 혼자 풀어 보기'),h('p',{html:T.main.q}));
+    const stp=h('div',{class:'stepper'});
+    const last=T.main.steps[T.main.steps.length-1];const solo=h('div',{class:'row'});
+    const sInp=last.select?h('select',{class:'ans'},h('option',{value:''},'선택'),...last.select.map(o=>h('option',{value:o},o))):h('input',{class:'ans'+(last.set?' wide':''),placeholder:last.set?'예) 1, 2':''});
+    const sFb=h('div',{class:'fb'});let sWrong=0;
+    const openHelp=()=>{if(!stp.isConnected){c.append(h('div',{class:'small',style:'margin-top:10px'},'👣 단계별로 차근차근 풀어 봐요.'),stp);c.before(tipBox)}};
+    const sBtn=h('button',{class:'btn small',onclick:()=>{let ok;if(last.select) ok=sInp.value===last.ans;else if(last.set) ok=sameSet(parseNums(sInp.value),last.ans);else{const v=parseNums(sInp.value);ok=v.length>=1&&v[v.length-1]===last.ans}
+      if(!String(sInp.value).trim()){sFb.className='fb show info';sFb.innerHTML='답을 먼저 써 보세요. ✏️';return}
+      sInp.classList.toggle('right',ok);sInp.classList.toggle('wrong',!ok);
+      if(ok){sFb.className='fb show good';sFb.innerHTML=(sWrong?'해냈어요! 💪':'혼자 힘으로 한 번에 해결! 🎯')+' 어떻게 풀었는지 설명할 수 있나요?';markSolved(`ch-${T.no}-main`);logEvent('attempt',{tag:`심화 유형 ${T.no} 대표`,q:stripHtml(T.main.q),ok:'O',tries:sWrong+1,answer:sInp.value+(sWrong?'':' (혼자 해결)')})}
+      else{sWrong++;sFb.className='fb show bad';sFb.innerHTML='아직이에요. 아래에 <b>생각하기</b>와 <b>단계별 풀기</b>가 열렸어요. 차근차근 해 봐요.';logEvent('attempt',{tag:`심화 유형 ${T.no} 대표`,q:stripHtml(T.main.q),ok:'X',tries:sWrong,answer:sInp.value});openHelp()}}},'채점');
+    solo.append('답:',sInp,last.unit?h('span',{},last.unit):'',sBtn);c.append(solo,sFb);
+    if(isMom()||S.solved[`ch-${T.no}-main`])openHelp();
     T.main.steps.forEach((s,i)=>{
       const st=h('div',{class:'st'+(i===0?' show':'')});
       let inp;

@@ -226,6 +226,7 @@ G1.problem = (p, opts = {}) => {
       done = true; card.classList.add('solved'); boxes.forEach(b => b.classList.add('done'));
       const msg = G1.pick(G1.PRAISE); fb.className = 'g1-fb good'; fb.textContent = msg;
       G1.tone(true); G1.speak(msg.replace(/[^가-힣! ]/g, ''));
+      if (p.solAfter && p.sol && tries > 1) { extra.innerHTML = ''; extra.append(h('div', {class: 'g1-sol', html: '📌 <b>다시 확인</b><br>' + p.sol})); }
       if (!S.solved[p.id]) { markSolved(p.id); G1.giveSticker(); }
       if (G1.keypad.parentNode && card.contains(G1.keypad)) G1.keypad.remove();
       opts.onSolve && opts.onSolve();
@@ -234,7 +235,7 @@ G1.problem = (p, opts = {}) => {
       G1.tone(false);
       const msg = G1.pick(G1.TRY); fb.className = 'g1-fb bad'; fb.textContent = msg;
       if (tries === 1 && p.hint) { extra.innerHTML = ''; const hv = typeof p.hint === 'function' ? p.hint() : h('div', {html: p.hint}); extra.append(h('div', {class: 'g1-hint'}, h('b', {}, '💡 힌트 '), hv)); }
-      if (tries >= 2 && p.sol && !extra.querySelector('.g1-sol')) extra.append(h('div', {class: 'g1-sol', html: '👀 <b>이렇게 풀어요</b><br>' + p.sol}));
+      if (tries >= 2 && p.sol && !p.solAfter && !extra.querySelector('.g1-sol')) extra.append(h('div', {class: 'g1-sol', html: '👀 <b>이렇게 풀어요</b><br>' + p.sol}));
     }
   }
   card._check = check; card._boxes = boxes;

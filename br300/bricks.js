@@ -65,7 +65,7 @@ function wordQuiz(U, done) {
     else if (kind === 'en') { opts = SH([w, ...others(w, 3)]); ans = opts.indexOf(w); q = `<b>“${w[2]}”</b> 을(를) 영어로?`; opts = opts.map(x => `<span class="br-opt">${x[0]}</span>`); }
     else { const c = cloze(w); opts = SH([w, ...others(w, 3)]); ans = opts.indexOf(w); q = `빈칸에 알맞은 단어는? <span class="small">(모양이 조금 바뀔 수 있어요)</span><br><span class="br-sent">${c.text}</span>`; opts = opts.map(x => `<span class="br-opt">${x[0]}</span>`); }
     let wrongOnce = false;
-    const card = G1.problem({id: 'br-q-' + Math.random().toString(36).slice(2), tag: `Unit ${U.n} 단어 퀴즈`, q, choices: {options: opts, ans}, sol: `${w[0]} = ${w[2]}<br>${w[3]}`}, {onSolve: () => { if (!wrongOnce) removeWrong(w); next(); }});
+    const card = G1.problem({id: 'br-q-' + Math.random().toString(36).slice(2), tag: `Unit ${U.n} 단어 퀴즈`, q, choices: {options: opts, ans}, sol: `${w[0]} = ${w[2]}<br>${w[3]}`, solAfter: true}, {onSolve: () => { if (!wrongOnce) removeWrong(w); next(); }});
     setTimeout(() => card.querySelectorAll('.g1-choice').forEach(b => b.addEventListener('click', () => setTimeout(() => { if (b.classList.contains('no')) { wrongOnce = true; addWrong(w); } }, 0))), 0);
     return card;
   };
@@ -176,9 +176,9 @@ function testTab(U, done) {
 
 /* 공통 시험 진행기: items = [{type:'mc'|'order'|'open', ...}] */
 function runTest(items, cfg) {
-  const root = h('div'); let score = 0, idx = 0; const total = items.length;
+  const root = h('div'); let score = 0, idx = 0; const total = items.filter(x => x.type !== 'open').length; const wrongs = [], opens = [];
   const prog = h('div', {class: 'g1-progress'}); const slot = h('div'); const head = h('div', {class: 'jua', style: 'font-size:20px'});
-  const drawHead = () => { head.textContent = `문제 ${Math.min(idx + 1, total)} / ${total} · 점수 ${score}`; prog.innerHTML = ''; items.forEach((_, k) => prog.append(h('span', {class: k < idx ? 'on' : ''}, k < idx ? '●' : '○'))); };
+  const drawHead = () => { head.textContent = `문제 ${Math.min(idx + 1, items.length)} / ${items.length}`; prog.innerHTML = ''; items.forEach((_, k) => prog.append(h('span', {class: k < idx ? 'on' : ''}, k < idx ? '●' : '○'))); };
   const next = () => { idx++; setTimeout(show, 300); };
   function card(it) {
     const c = h('div', {class: 'g1-prob'}); c.append(h('div', {class: 'g1-num'}, String(idx + 1)), h('div', {class: 'br-tq', html: it.q}));
@@ -187,8 +187,9 @@ function runTest(items, cfg) {
       const list = h('div', {class: 'br-opts'}); let locked = false;
       it.opts.forEach((o, i) => list.append(h('button', {class: 'br-optbtn', html: `<b>${'①②③④⑤'[i]}</b> ${o}`, onclick: (e) => {
         if (locked) return; locked = true; const ok = i === it.ans; if (ok) score++;
-        e.currentTarget.classList.add(ok ? 'ok' : 'no'); list.children[it.ans].classList.add('ok');
-        fb.className = 'g1-fb ' + (ok ? 'good' : 'bad'); fb.innerHTML = (ok ? '정답! ' : '오답. ') + `<span class="small">${it.sol || ''}</span>`; G1.tone(ok);
+        e.currentTarget.classList.add('picked');
+        if (!ok) wrongs.push({q: it.q, mine: it.opts[i], right: it.opts[it.ans], sol: it.sol || ''});
+        fb.className = 'g1-fb'; fb.innerHTML = '답을 골랐어요. 정답은 시험이 끝나면 한꺼번에 확인해요.';
         logEvent('attempt', {tag: cfg.label, q: it.q.replace(/<[^>]+>/g, ' ').slice(0, 160), ok: ok ? 'O' : 'X', answer: it.opts[i].replace(/<[^>]+>/g, '')});
         nx.classList.remove('hide'); drawHead();
       }})));
@@ -200,7 +201,7 @@ function runTest(items, cfg) {
       SH(words.map((w, i) => ({w, i}))).forEach(o => { const b = h('button', {class: 'br-tile', onclick: () => { b.disabled = true; picked.push({w: o.w, b}); draw(); if (picked.length === words.length) chk(); }}, o.w); pool.append(b); });
       let done1 = false;
       function chk() { if (done1) return; done1 = true; const ans = picked.map(p => p.w).join(' '); const ok = ans === it.sent; if (ok) score++;
-        fb.className = 'g1-fb ' + (ok ? 'good' : 'bad'); fb.innerHTML = ok ? '정답!' : `오답. 바른 문장: <span class="br-sent" style="font-size:18px">${it.sent}</span>`; G1.tone(ok); EN.speak(it.sent);
+        if (!ok) wrongs.push({q: it.q, mine: ans, right: it.sent, sol: ''}); fb.className = 'g1-fb'; fb.innerHTML = '문장을 완성했어요. 정답은 시험이 끝나면 확인해요.';
         logEvent('attempt', {tag: cfg.label + ' 배열', q: it.sent, ok: ok ? 'O' : 'X', answer: ans}); nx.classList.remove('hide'); drawHead(); }
       c.append(line, pool); draw();
     } else {
@@ -208,8 +209,8 @@ function runTest(items, cfg) {
       const sub = h('button', {class: 'g1-btn', onclick: () => {
         if (ta.value.trim().length < 3) return; sub.remove(); ta.readOnly = true;
         logEvent('note', {tag: '발견 노트', q: `[${cfg.note}] ${it.q.replace(/<[^>]+>/g, ' ')}`, answer: ta.value.trim()});
-        c.append(h('div', {class: 'g1-sol', html: `<b>예시 답</b><br>${it.model}<br><span class="small">내 답이 같은 뜻이면 맞은 거예요. 스스로 채점해요!</span>`}),
-          h('div', {class: 'g1-row', style: 'gap:10px;margin-top:8px'}, h('button', {class: 'g1-btn mint', onclick: () => { score++; drawHead(); next(); }}, '⭕ 맞았어요'), h('button', {class: 'g1-btn ghost', onclick: next}, '❌ 다시 볼게요')));
+        opens.push({q: it.q, mine: ta.value.trim(), right: it.model});
+        fb.className = 'g1-fb'; fb.innerHTML = '제출했어요! 엄마에게도 전해져요. 예시 답은 시험이 끝나면 볼 수 있어요.'; nx.classList.remove('hide'); drawHead();
       }}, '답 제출');
       c.append(ta, sub);
     }
@@ -218,10 +219,15 @@ function runTest(items, cfg) {
   function show() {
     drawHead(); slot.innerHTML = '';
     if (idx >= items.length) {
-      const pass = score >= cfg.pass;
+      const pass = score >= Math.min(cfg.pass, total);
       slot.append(h('div', {class: 'g1-big', style: 'text-align:center;margin:18px 0'}, `Score ${score} / ${total} ${pass ? '🎉' : '💪'}`),
         h('div', {style: 'text-align:center'}, pass ? `잘했어요! ${cfg.pass}점 이상이면 별을 받아요.` : `${cfg.pass}점 이상이면 별을 받아요. 틀린 문제를 다시 보고 도전해요!`),
         h('div', {style: 'text-align:center;margin-top:10px'}, h('button', {class: 'g1-btn', onclick: () => { root.replaceWith(cfg.again()); }}, '🔄 새 시험 보기')));
+      const rv = h('div', {style: 'margin-top:14px'});
+      if (wrongs.length) { rv.append(h('h3', {}, `📝 틀린 문제 다시 보기 (${wrongs.length}개)`), h('div', {class: 'small'}, '왜 틀렸는지 생각해 보고, 다음 시험에서 다시 도전해요.'));
+        wrongs.forEach((w, k) => rv.append(h('div', {class: 'g1-sol', style: 'margin-top:8px'}, h('div', {html: `<b>${k + 1}.</b> ${w.q}`}), h('div', {html: `❌ 내 답: ${w.mine}`}), h('div', {html: `⭕ 정답: <b>${w.right}</b>`}), w.sol ? h('div', {class: 'small', html: w.sol}) : ''))); }
+      if (opens.length) { rv.append(h('h3', {style: 'margin-top:12px'}, '✍️ 영어로 답한 문제')); opens.forEach(o => rv.append(h('div', {class: 'g1-sol', style: 'margin-top:8px'}, h('div', {html: o.q}), h('div', {html: `내 답: ${o.mine}`}), h('div', {html: `<b>예시 답</b>: ${o.right}`}), h('div', {class: 'small'}, '엄마가 확인해 줄 거예요.')))); }
+      slot.append(rv);
       logEvent('score', {tag: '전체 채점', q: cfg.note, ok: pass ? 'O' : 'X', answer: `${score}/${total}`});
       if (pass && cfg.done) cfg.done();
       return;

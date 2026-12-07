@@ -74,3 +74,9 @@
 .rbar.listen .rbar-fill{background:#9DBBF5}
 
 .br-optbtn.picked{border-color:#3B6FD8;background:#E5EEFF}
+
+.rbar.sh{border-color:#FFB36B}
+.sh-sent{font-size:20px;line-height:1.6;margin:6px 0;text-align:center}
+.sh-sent .sw-ok{color:#1F9D5B;font-weight:bold}.sh-sent .sw-no{color:#E0453A;font-weight:bold;text-decoration:underline wavy}
+.sh-heard{color:#666;text-align:center;min-height:1.2em}
+.en-play.sel{background:#FFE7C7}

@@ -55,6 +55,40 @@ function speakFull(text, rate) {
     } catch (e) { res(); }
   });
 }
+
+/* ---- 🎤 발음 확인: 따라 읽은 문장을 듣고 단어마다 맞았는지 비교 ---- */
+const SRX = window.SpeechRecognition || window.webkitSpeechRecognition;
+const CONTR = [[/n['’]t\b/g, ' not'], [/['’]re\b/g, ' are'], [/['’]m\b/g, ' am'], [/['’]ll\b/g, ' will'], [/['’]ve\b/g, ' have'], [/['’]d\b/g, ' would'], [/['’]s\b/g, '']];
+function sayWords(t) { let x = String(t).toLowerCase().replace(/won['’]t/g, 'will not').replace(/can['’]t/g, 'can not').replace(/cannot/g, 'can not'); CONTR.forEach(([a, b]) => { x = x.replace(a, b); }); return x.replace(/[^a-z0-9à-ÿ ]/g, ' ').split(/\s+/).filter(Boolean); }
+function lev(a, b) { const m = a.length, n = b.length; if (!m || !n) return m + n; let p = [...Array(n + 1).keys()]; for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[n]; }
+function sameWord(a, b) { if (a === b) return true; if (a + 's' === b || b + 's' === a) return true; const L = Math.max(a.length, b.length); return L >= 8 ? lev(a, b) <= 2 : L >= 5 ? lev(a, b) <= 1 : false; }
+/* 문장 단어 각각이 들린 말 속에 순서대로 있는지: [{w, ok}] */
+function matchSentence(target, heardList) {
+  const tw = sayWords(target); let best = null;
+  (heardList.length ? heardList : ['']).forEach(heard => {
+    const hw = sayWords(heard); let pos = 0; const res = tw.map(w => { for (let k = pos; k < Math.min(hw.length, pos + 4); k++) if (sameWord(w, hw[k])) { pos = k + 1; return {w, ok: true}; } return {w, ok: false}; });
+    const sc = res.filter(r => r.ok).length; if (!best || sc > best.sc) best = {sc, res};
+  });
+  return best.res;
+}
+/* 길게 듣기: 말이 끝나고 1.6초 조용하면 멈춰요. 들린 문장 후보들을 돌려줘요 */
+function listenLong(maxMs, onPart) {
+  return new Promise(res => {
+    if (!SRX) return res(null);
+    let fin = false, silence = null; const finals = []; let interim = '';
+    const end = () => { if (fin) return; fin = true; clearTimeout(silence); clearTimeout(hard); try { r.stop(); } catch (e) {} const joined = finals.map(a => a[0]).join(' ') + ' ' + interim; const alts = [joined.trim()]; if (finals.length === 1) finals[0].slice(1).forEach(a => alts.push((a + ' ' + interim).trim())); res(alts.filter(Boolean)); };
+    let r; try { r = new SRX(); } catch (e) { return res(null); }
+    r.lang = 'en-US'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
+    r.onresult = e => { interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const R = e.results[i]; if (R.isFinal) finals.push([...R].map(a => a.transcript)); else interim += R[0].transcript; }
+      onPart && onPart((finals.map(a => a[0]).join(' ') + ' ' + interim).trim()); clearTimeout(silence); silence = setTimeout(end, 1600); };
+    r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { fin = true; res('denied'); } else end(); };
+    r.onend = () => end();
+    const hard = setTimeout(end, maxMs);
+    try { r.start(); } catch (e) { res(null); }
+    setTimeout(() => { if (!finals.length && !interim) {} }, 0);
+  });
+}
+
 const splitSent = p => p.match(/[^.!?]+[.!?]+[”"’)]*\s*|[^.!?]+$/g) || [p];
 
 /* 단어 풀이 창 */
@@ -113,7 +147,7 @@ function readTab(U, done) {
     audio.onended = () => { aBtn.textContent = '🎧 다시 듣기'; logEvent('attempt', {tag: `Unit ${U.n} 본문 듣기`, q: U.t, ok: 'O', answer: '원어민 전체 듣기'}); };
     const sp = h('div', {class: 'rspeed'}); [[1, '보통'], [0.85, '조금 느리게'], [0.7, '느리게']].forEach(([r, t]) => sp.append(h('button', {class: 'g1-chip' + (r === 1 ? ' sel' : ''), onclick: e => { rate = r; audio.playbackRate = r; [...sp.children].forEach(c => c.classList.toggle('sel', c === e.target)); }}, t)));
     let ttsOn = false, gapMode = S.gapMode || 'auto', skip = null, again = false, nextNow = false;
-    const tBtn = h('button', {class: 'g1-btn ghost', onclick: () => { if (ttsOn) return stopTts(); audio.pause(); runTts(0); }}, '🔊 한 문장씩 듣고 따라 읽기');
+    const tBtn = h('button', {class: 'g1-btn ghost', onclick: () => { if (ttsOn) return stopTts(); audio.pause(); runTts(0); }}, '🔊 한 문장씩 듣기만 (확인 없이)');
     const gp = h('div', {class: 'rspeed'});
     [['auto', '자동 (문장 길이만큼)'], ['long', '넉넉하게'], ['tap', '내가 넘기기']].forEach(([k, t]) => gp.append(h('button', {class: 'g1-chip' + (k === gapMode ? ' sel' : ''), onclick: e => { gapMode = k; S.gapMode = k; save(); [...gp.children].forEach(c => c.classList.toggle('sel', c === e.target)); }}, t)));
     // 따라 읽기 막대 (화면 아래)
@@ -123,7 +157,7 @@ function readTab(U, done) {
         h('button', {class: 'en-play', onclick: () => { again = true; EN.stop(); skip && skip(); }}, '🔁 다시 듣기'),
         h('button', {class: 'en-play', onclick: () => { if (bar.classList.contains('listen')) nextNow = true; EN.stop(); skip && skip(); }}, '다음 문장 ▶'),
         h('button', {class: 'en-play', onclick: () => stopTts()}, '⏹ 그만')));
-    function stopTts() { ttsOn = false; EN.stop(); skip && skip(); bar.classList.add('hide'); tBtn.textContent = '🔊 한 문장씩 듣고 따라 읽기'; root.querySelectorAll('.rs.now').forEach(x => x.classList.remove('now')); }
+    function stopTts() { ttsOn = false; EN.stop(); skip && skip(); bar.classList.add('hide'); tBtn.textContent = '🔊 한 문장씩 듣기만 (확인 없이)'; root.querySelectorAll('.rs.now').forEach(x => x.classList.remove('now')); }
     const waitFor = ms => new Promise(res => {
       let t = null, start = Date.now(), tick = null;
       skip = () => { clearTimeout(t); clearInterval(tick); skip = null; res(); };
@@ -150,10 +184,66 @@ function readTab(U, done) {
       }
       if (ttsOn) { stopTts(); toast('👏 한 문장씩 따라 읽기 끝!'); logEvent('attempt', {tag: `Unit ${U.n} 따라 읽기`, q: U.t, ok: 'O', answer: '한 문장씩 듣고 따라 읽기 완료'}); }
     }
+
+    /* 🎤 한 문장씩: 듣기 → 따라 읽기 → 발음 확인 → 맞으면 다음 문장 */
+    const SH_PASS = 0.8;
+    const shBtn = h('button', {class: 'g1-btn', onclick: () => { if (shOn) return stopShadow(); audio.pause(); stopTts(); const ss = root.querySelectorAll('.rs'); const from = Math.min(((S.shadow || {})[U.n] || 0), ss.length - 1); runShadow(from > 0 && confirm(`지난번에 ${from + 1}번째 문장까지 읽었어요. 거기서부터 이어서 할까요?\n(취소를 누르면 처음부터)`) ? from : 0); }}, '🎤 한 문장씩 따라 읽기 (발음 확인)');
+    let shOn = false; const shStat = {pass: 0, tried: 0, skip: 0};
+    const shTxt = h('div', {class: 'rbar-t'}), shSent = h('div', {class: 'sh-sent'}), shHeard = h('div', {class: 'small sh-heard'});
+    const shBtns = h('div', {class: 'g1-row', style: 'gap:6px;justify-content:center;flex-wrap:wrap'});
+    const shBar = h('div', {class: 'rbar sh hide'}, shTxt, shSent, shHeard, shBtns);
+    let shAct = null; const act = v => { const f = shAct; shAct = null; f && f(v); };
+    const waitAct = () => new Promise(r => { shAct = r; });
+    function stopShadow() { shOn = false; EN.stop(); act('stop'); shBar.classList.add('hide'); shBtn.textContent = '🎤 한 문장씩 따라 읽기 (발음 확인)'; root.querySelectorAll('.rs.now').forEach(x => x.classList.remove('now')); }
+    const btnRow = list => { shBtns.innerHTML = ''; list.forEach(([t, v, cls]) => shBtns.append(h('button', {class: 'en-play' + (cls ? ' ' + cls : ''), onclick: () => act(v)}, t))); };
+    async function runShadow(from) {
+      shOn = true; shBtn.textContent = '⏹ 그만하기'; shBar.classList.remove('hide'); const ss = [...root.querySelectorAll('.rs')];
+      for (let i = from; i < ss.length && shOn; i++) {
+        const sent = ss[i].textContent.trim(); let tries = 0, passed = false, slow = false;
+        ss.forEach(x => x.classList.remove('now')); ss[i].classList.add('now'); ss[i].scrollIntoView({block: 'center', behavior: 'smooth'});
+        while (shOn && !passed) {
+          shTxt.innerHTML = `👂 잘 들어요 <span class="small">(${i + 1} / ${ss.length})</span>`; shSent.textContent = sent; shHeard.textContent = ''; btnRow([['⏹ 그만', 'stop']]);
+          await Promise.race([speakFull(sent, (slow ? 0.6 : 0.8) * rate), waitAct()]); if (!shOn) break;
+          shTxt.innerHTML = '🎤 <b>지금 따라 읽어요!</b> <span class="small">다 읽고 잠깐 멈추면 확인해요</span>'; btnRow([['⏹ 그만', 'stop']]);
+          const words = sayWords(sent).length; const heard = await Promise.race([listenLong(Math.min(25000, 5000 + words * 900), part => { shHeard.textContent = '들리는 말: ' + part; }), waitAct()]);
+          if (!shOn) break;
+          if (heard === 'denied') { stopShadow(); alert('마이크를 쓸 수 있게 허락해 주세요. (주소창 옆 🔒 또는 설정에서 마이크 허용)'); return; }
+          if (heard === null) { stopShadow(); alert('이 기기에서는 발음 확인을 할 수 없어요. 크롬 브라우저에서 열어 주세요.'); return; }
+          tries++; shStat.tried++;
+          const res = matchSentence(sent, heard || []); const sc = res.filter(r => r.ok).length / Math.max(1, res.length);
+          shSent.innerHTML = res.map(r => `<span class="${r.ok ? 'sw-ok' : 'sw-no'}">${r.w}</span>`).join(' ');
+          shHeard.textContent = heard && heard.length && heard[0] ? '내가 읽은 말: ' + heard[0] : '소리가 잘 안 들렸어요. 마이크 가까이에서 크게 읽어요.';
+          logEvent('attempt', {tag: `Unit ${U.n} 따라 읽기 발음`, q: sent, ok: sc >= SH_PASS ? 'O' : 'X', tries, answer: (heard && heard[0] || '') + ` (${Math.round(sc * 100)}%)`});
+          if (sc >= SH_PASS) {
+            passed = true; shStat.pass++; G1.tone(true); S.shadow = S.shadow || {}; S.shadow[U.n] = i + 1; save();
+            shTxt.innerHTML = sc === 1 ? '🎯 완벽해요! 다음 문장으로 가요' : `👍 좋아요! (${Math.round(sc * 100)}%) 빨간 단어만 한 번 더 조심해요`;
+            await new Promise(r => setTimeout(r, sc === 1 ? 1100 : 2200));
+          } else {
+            G1.tone(false);
+            shTxt.innerHTML = `😮 아쉬워요 (${Math.round(sc * 100)}%). <b>빨간 단어</b>를 잘 듣고 다시 읽어요!`;
+            const opts = [['🔁 다시 듣고 읽기', 'again', 'sel'], ['🐢 천천히 듣기', 'slow']];
+            if (tries >= 3) opts.push(['다음 문장 ▶ (건너뛰기)', 'skip']);
+            opts.push(['⏹ 그만', 'stop']); btnRow(opts);
+            const v = await waitAct(); if (v === 'stop' || !shOn) break;
+            slow = v === 'slow'; if (v === 'skip') { shStat.skip++; logEvent('attempt', {tag: `Unit ${U.n} 따라 읽기 발음`, q: sent, ok: 'X', tries, answer: '3번 넘게 틀려서 건너뜀'}); S.shadow = S.shadow || {}; S.shadow[U.n] = i + 1; save(); break; }
+          }
+        }
+      }
+      if (shOn) {
+        const total = root.querySelectorAll('.rs').length; stopShadow(); (S.shadow = S.shadow || {})[U.n] = 0;
+        const ok = shStat.skip === 0;
+        logEvent('score', {tag: '전체 채점', q: `Bricks Unit ${U.n} 따라 읽기 발음`, ok: ok ? 'O' : 'X', answer: `${total}문장 중 건너뜀 ${shStat.skip}`});
+        if (ok) { S.reads = S.reads || {}; S.reads[U.n] = Math.max(S.reads[U.n] || 0, 1); S.shadowDone = S.shadowDone || {}; S.shadowDone[U.n] = 1; save(); done(); toast('🎉 본문 전체를 발음 확인까지 하며 읽었어요!'); }
+        else toast(`끝까지 읽었어요! 건너뛴 문장이 ${shStat.skip}개 있어요. 다음엔 모두 통과해 봐요 💪`);
+        if (rdone.isConnected) rdone.replaceWith(rdoneBox());
+      }
+    }
+    document.body.append(shBar);
+    window.addEventListener('hashchange', () => { stopShadow(); shBar.remove(); }, {once: true});
     document.body.append(bar);
     window.addEventListener('hashchange', () => { stopTts(); bar.remove(); }, {once: true});
-    box.append(h('div', {class: 'rtools'}, h('div', {class: 'g1-row', style: 'gap:8px;flex-wrap:wrap'}, aBtn, tBtn), h('div', {class: 'small', style: 'margin-top:6px'}, '빠르기'), sp, h('div', {class: 'small', style: 'margin-top:6px'}, '따라 읽기 시간'), gp, audio),
-      G1.say('<b>① 원어민 소리로 전체 듣기 → ② 한 문장씩 듣고 따라 읽기 → ③ 혼자 소리 내어 읽기</b><br>②에서는 한 문장을 들려준 뒤 따라 읽을 시간을 줘요.<br>모르는 단어는 <b>눌러 보세요.</b> 소리와 뜻이 나와요. 노란 밑줄은 이번 단원 단어예요.'));
+    box.append(h('div', {class: 'rtools'}, h('div', {class: 'g1-row', style: 'gap:8px;flex-wrap:wrap'}, aBtn, shBtn, tBtn), h('div', {class: 'small', style: 'margin-top:6px'}, '빠르기'), sp, h('div', {class: 'small', style: 'margin-top:6px'}, '따라 읽기 시간'), gp, audio),
+      G1.say('<b>① 원어민 소리로 전체 듣기 → ② 🎤 한 문장씩 따라 읽기 (발음 확인)</b><br>②에서는 한 문장을 들려준 뒤 서윤이가 따라 읽으면 앱이 듣고 확인해요. 단어의 80% 이상 정확히 읽어야 다음 문장으로 넘어가요. 본문을 끝까지 다 통과하면 Read 완료!<br>모르는 단어는 <b>눌러 보세요.</b> 소리와 뜻이 나와요. 노란 밑줄은 이번 단원 단어예요.'));
     // 본문
     const art = h('article', {class: 'rtext'}, h('h2', {}, P.title || U.t));
     const vocabSet = new Set(U.v.flatMap(w => [w[0].toLowerCase(), ...(cloze(w) ? [cloze(w).ans.toLowerCase()] : [])]));
@@ -173,14 +263,16 @@ function readTab(U, done) {
     if (P.info) art.append(h('div', {class: 'rinfo'}, h('b', {}, '📌 더 알아보기 '), h('span', {}, P.info)));
     art.addEventListener('dblclick', e => { const s = e.target.closest('.rs'); if (s) { audio.pause(); stopTts(); runTts([...root.querySelectorAll('.rs')].indexOf(s)); } });
     box.append(art);
-    // 마무리
-    const reads = (S.reads = S.reads || {})[U.n] || 0;
-    box.append(h('div', {class: 'rdone'}, h('div', {class: 'jua', style: 'font-size:18px'}, '소리 내어 혼자 다 읽었나요?'),
-      h('button', {class: 'g1-btn mint', onclick: () => {
-        S.reads[U.n] = Math.max(S.reads[U.n] || 0, 1); save();
-        logEvent('attempt', {tag: `Unit ${U.n} 본문 읽기`, q: U.t, ok: 'O', answer: '화면 본문 혼자 읽기 완료'});
-        done(); toast('📖 잘 읽었어요! 이제 Reading Check로 가요');
-      }}, reads ? '✅ 또 읽었어요!' : '✅ 다 읽었어요!')));
+    // 마무리: 발음 확인으로 끝까지 읽어야 완료 (발음 확인이 안 되는 기기만 스스로 체크)
+    function rdoneBox() {
+      const fin = (S.shadowDone || {})[U.n];
+      if (SRX) return h('div', {class: 'rdone'}, h('div', {class: 'jua', style: 'font-size:18px'}, fin ? '✅ 발음 확인까지 하며 끝까지 읽었어요!' : '🎤 위의 "한 문장씩 따라 읽기 (발음 확인)"로 본문을 끝까지 통과하면 완료돼요.'),
+        fin ? h('div', {class: 'small'}, '또 읽으면 더 자연스러워져요. 언제든 다시 도전해요!') : '');
+      const reads = (S.reads = S.reads || {})[U.n] || 0;
+      return h('div', {class: 'rdone'}, h('div', {class: 'jua', style: 'font-size:18px'}, '소리 내어 혼자 다 읽었나요? (이 기기는 발음 확인이 안 돼요)'),
+        h('button', {class: 'g1-btn mint', onclick: () => { S.reads[U.n] = Math.max(S.reads[U.n] || 0, 1); save(); logEvent('attempt', {tag: `Unit ${U.n} 본문 읽기`, q: U.t, ok: 'O', answer: '화면 본문 혼자 읽기 완료(발음 확인 불가 기기)'}); done(); toast('📖 잘 읽었어요!'); }}, reads ? '✅ 또 읽었어요!' : '✅ 다 읽었어요!'));
+    }
+    const rdone = rdoneBox(); box.append(rdone);
   }
   return root;
 }

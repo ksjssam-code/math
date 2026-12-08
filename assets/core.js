@@ -323,6 +323,7 @@ function renderProblem(p, num, opts={}){
     hint.innerHTML='💡 '+p.hints.slice(0,open).map((x,i)=>`<div>${i+1}. ${x}</div>`).join('')+(open<p.hints.length?`<div class="small">🔒 다음 힌트는 한 번 더 도전하면 열려요.</div>`:'');
     hint.style.display='block';
   }},MOM?'힌트':'🔒 힌트');
+  if(!p.hints||!p.hints.length)hintBtn.style.display='none';
   const unlockHint=()=>{if(p.hints&&p.hints.length&&wrongs<=p.hints.length){hintBtn.textContent='💡 힌트 '+Math.min(wrongs,p.hints.length);hint.style.display='none'}};
   const checkBtn=h('button',{class:'btn small',type:'button',onclick:()=>{
     if(card.classList.contains('solved'))return;

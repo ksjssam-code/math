@@ -627,7 +627,7 @@ function renderChallenge(){
     // 유사 문제
     const sim=h('div',{style:'margin-top:16px'});detail.append(sim);
     function genSim(){sim.innerHTML='';sim.append(h('div',{class:'row',style:'justify-content:space-between;margin-bottom:10px'},h('h3',{style:'margin:0'},'유사 문제'),h('button',{class:'btn ghost small',onclick:genSim},'🔄 다른 숫자로')));
-      [[T.gen,T.gen()],[T.gen2,T.gen2()]].forEach(([gf,p],i)=>{p.id=uid(`ch-${T.no}`);sim.append(renderProblem(p,`${T.no}-${i+1}`,{color:'var(--grape)',regen:()=>{const q=gf();q.id=uid(`ch-${T.no}`);return q}}))})}
+      const simH=q=>{if((window.MATHLAB_CONFIG||{}).challengeHints===false&&!isMom())q.hints=[];return q};[[T.gen,T.gen()],[T.gen2,T.gen2()]].forEach(([gf,p],i)=>{p.id=uid(`ch-${T.no}`);simH(p);sim.append(renderProblem(p,`${T.no}-${i+1}`,{color:'var(--grape)',regen:()=>{const q=gf();q.id=uid(`ch-${T.no}`);return simH(q)}}))})}
     genSim();
   }
   showType(TYPES[0]);

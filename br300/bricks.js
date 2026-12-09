@@ -68,14 +68,20 @@ function wordQuiz(U, done) {
     else { const c = cloze(w); opts = SH([w, ...others(w, 3)]); ans = opts.indexOf(w); q = `빈칸에 알맞은 단어는? <span class="small">(모양이 조금 바뀔 수 있어요)</span><br><span class="br-sent">${c.text}</span>`; opts = opts.map(x => `<span class="br-opt">${x[0]}</span>`); }
     const c = h('div', {class: 'g1-prob'}); const fb = h('div', {class: 'g1-fb'}); const list = h('div', {class: 'br-opts'}); let tries = 0, over = false;
     c.append(h('div', {class: 'br-tq', html: q}), h('div', {class: 'small'}, `기회 ${TRY}번! 잘 생각하고 골라요.`), list, fb);
+    let sel = -1; const okBtn = h('button', {class: 'g1-btn mint hide', onclick: () => { if (sel >= 0 && !over) grade(sel, list.children[sel]); }}, '확인');
     opts.forEach((o, i) => list.append(h('button', {class: 'br-optbtn', html: o, onclick: (e) => {
-      if (over || e.currentTarget.disabled) return; tries++; const ok = i === ans;
-      logEvent('attempt', {tag: `Unit ${U.n} 단어 퀴즈`, q: q.replace(/<[^>]+>/g, ' ').slice(0, 120), ok: ok ? 'O' : 'X', tries, answer: o.replace(/<[^>]+>/g, '')});
+      if (over || e.currentTarget.disabled) return; sel = i; [...list.children].forEach(b => b.classList.remove('picked')); e.currentTarget.classList.add('picked'); okBtn.classList.remove('hide');
+      fb.className = 'g1-fb'; fb.innerHTML = '<span class="small">바꾸고 싶으면 다른 답을 눌러요. 확실하면 <b>확인</b></span>';
+    }})));
+    c.append(okBtn);
+    function grade(i, btn) { const e = {currentTarget: btn};
+      btn.classList.remove('picked'); okBtn.classList.add('hide'); sel = -1; tries++; const ok = i === ans;
+      logEvent('attempt', {tag: `Unit ${U.n} 단어 퀴즈`, q: q.replace(/<[^>]+>/g, ' ').slice(0, 120), ok: ok ? 'O' : 'X', tries, answer: opts[i].replace(/<[^>]+>/g, '')});
       if (ok) { over = true; right++; e.currentTarget.classList.add('ok'); fb.className = 'g1-fb good'; fb.innerHTML = (tries === 1 ? '정답! 🎯 ' : '맞았어요! ') + `<span class="small">${w[0]} = ${w[2]}</span>`; G1.tone(true); if (tries === 1) removeWrong(w); else addWrong(w); setTimeout(next, 900); }
       else { e.currentTarget.classList.add('no'); e.currentTarget.disabled = true; G1.tone(false); addWrong(w);
         if (tries >= TRY) { over = true; wrongs.push({q, right: `${w[0]} = ${w[2]}`}); fb.className = 'g1-fb bad'; fb.innerHTML = '이번 문제는 틀렸어요. 끝나고 다시 확인해요.'; setTimeout(next, 1100); }
         else { fb.className = 'g1-fb bad'; fb.innerHTML = '한 번 더 생각해 봐요. 기회가 1번 남았어요.'; } }
-    }})));
+    }
     return c;
   };
   const spell = w => next => {
@@ -208,27 +214,27 @@ function runTest(items, cfg) {
   const next = () => { idx++; setTimeout(show, 300); };
   function card(it) {
     const c = h('div', {class: 'g1-prob'}); c.append(h('div', {class: 'g1-num'}, String(idx + 1)), h('div', {class: 'br-tq', html: it.q}));
-    const fb = h('div', {class: 'g1-fb'}); const nx = h('button', {class: 'g1-btn mint hide', onclick: next}, '다음 →');
+    const fb = h('div', {class: 'g1-fb'}); let commit = null; const nx = h('button', {class: 'g1-btn mint hide', onclick: () => { if (commit) { const f = commit; commit = null; f(); } next(); }}, '다음 →');
     if (it.type === 'mc') {
-      const list = h('div', {class: 'br-opts'}); let locked = false;
+      const list = h('div', {class: 'br-opts'}); let pick = -1;
       it.opts.forEach((o, i) => list.append(h('button', {class: 'br-optbtn', html: `<b>${'①②③④⑤'[i]}</b> ${o}`, onclick: (e) => {
-        if (locked) return; locked = true; const ok = i === it.ans; if (ok) score++;
-        e.currentTarget.classList.add('picked');
-        if (!ok) wrongs.push({q: it.q, mine: it.opts[i], right: it.opts[it.ans], sol: it.sol || ''});
-        fb.className = 'g1-fb'; fb.innerHTML = '답을 골랐어요. 정답은 시험이 끝나면 한꺼번에 확인해요.';
-        logEvent('attempt', {tag: cfg.label, q: it.q.replace(/<[^>]+>/g, ' ').slice(0, 160), ok: ok ? 'O' : 'X', answer: it.opts[i].replace(/<[^>]+>/g, '')});
-        nx.classList.remove('hide'); drawHead();
+        pick = i; [...list.children].forEach(b => b.classList.remove('picked')); e.currentTarget.classList.add('picked');
+        fb.className = 'g1-fb'; fb.innerHTML = '답을 골랐어요. 바꾸고 싶으면 다른 답을 누르면 돼요. 확실하면 <b>다음 →</b>';
+        nx.classList.remove('hide');
+        commit = () => { const ok = pick === it.ans; if (ok) score++;
+          if (!ok) wrongs.push({q: it.q, mine: it.opts[pick], right: it.opts[it.ans], sol: it.sol || ''});
+          logEvent('attempt', {tag: cfg.label, q: it.q.replace(/<[^>]+>/g, ' ').slice(0, 160), ok: ok ? 'O' : 'X', answer: it.opts[pick].replace(/<[^>]+>/g, '')}); };
       }})));
       c.append(list);
     } else if (it.type === 'order') {
       const words = it.sent.split(' '); let picked = [];
       const line = h('div', {class: 'br-line'}); const pool = h('div', {class: 'br-pool'});
-      const draw = () => { line.innerHTML = ''; picked.forEach((p, k) => line.append(h('button', {class: 'br-tile on', onclick: () => { picked.splice(k, 1); p.b.disabled = false; draw(); }}, p.w))); if (!picked.length) line.append(h('span', {class: 'small'}, '아래 단어를 순서대로 눌러요')); };
-      SH(words.map((w, i) => ({w, i}))).forEach(o => { const b = h('button', {class: 'br-tile', onclick: () => { b.disabled = true; picked.push({w: o.w, b}); draw(); if (picked.length === words.length) chk(); }}, o.w); pool.append(b); });
-      let done1 = false;
-      function chk() { if (done1) return; done1 = true; const ans = picked.map(p => p.w).join(' '); const ok = ans === it.sent; if (ok) score++;
-        if (!ok) wrongs.push({q: it.q, mine: ans, right: it.sent, sol: ''}); fb.className = 'g1-fb'; fb.innerHTML = '문장을 완성했어요. 정답은 시험이 끝나면 확인해요.';
-        logEvent('attempt', {tag: cfg.label + ' 배열', q: it.sent, ok: ok ? 'O' : 'X', answer: ans}); nx.classList.remove('hide'); drawHead(); }
+      const draw = () => { line.innerHTML = ''; picked.forEach((p, k) => line.append(h('button', {class: 'br-tile on', onclick: () => { picked.splice(k, 1); p.b.disabled = false; draw(); }}, p.w))); if (!picked.length) line.append(h('span', {class: 'small'}, '아래 단어를 순서대로 눌러요'));
+        if (picked.length === words.length) chk(); else { commit = null; nx.classList.add('hide'); fb.className = 'g1-fb'; fb.innerHTML = picked.length ? '<span class="small">잘못 놓은 단어는 위에서 누르면 빠져요.</span>' : ''; } };
+      SH(words.map((w, i) => ({w, i}))).forEach(o => { const b = h('button', {class: 'br-tile', onclick: () => { b.disabled = true; picked.push({w: o.w, b}); draw(); }}, o.w); pool.append(b); });
+      function chk() { fb.className = 'g1-fb'; fb.innerHTML = '문장을 완성했어요. 고치고 싶으면 위의 단어를 눌러 빼요. 확실하면 <b>다음 →</b>'; nx.classList.remove('hide');
+        commit = () => { const ans = picked.map(p => p.w).join(' '); const ok = ans === it.sent; if (ok) score++;
+          if (!ok) wrongs.push({q: it.q, mine: ans, right: it.sent, sol: ''}); logEvent('attempt', {tag: cfg.label + ' 배열', q: it.sent, ok: ok ? 'O' : 'X', answer: ans}); }; }
       c.append(line, pool); draw();
     } else {
       const ta = h('textarea', {class: 'note', style: 'min-height:70px', placeholder: 'Write in English.'});

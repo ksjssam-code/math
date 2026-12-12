@@ -16,7 +16,7 @@ EN.speak = (text, rate) => new Promise(res => {
 EN.stop = () => { try { speechSynthesis.cancel(); } catch (e) {} };
 /* 파닉스 소리: 글자 이름(알, 아이, 비)이 아니라 글자 소리(르, 이, 브)로 읽어요.
    영어 음성은 'buh'를 '버/바'처럼 읽어서, 우리말 음성으로 '브·그·드·르'처럼 짧게 읽어요. */
-EN.PH = {a: '애', b: '브', c: '크', d: '드', e: '에', f: '프', g: '그', h: '흐', i: '이', j: '즈', k: '크', l: '르', m: '므', n: '느', o: '아', p: '프', q: '쿠', r: '르', s: '스', t: '트', u: '어', v: '브', w: '우', x: '크스', y: '이', z: '즈',
+EN.PH = {a: '애', b: '브', c: '크', d: '드', e: '에', f: '프', g: '그', h: '흐', i: '이', j: '즈', k: '크', l: '르', m: '므', n: '느', o: '오', p: '프', q: '쿠', r: '르', s: '스', t: '트', u: '어', v: '브', w: '우', x: '크스', y: '이', z: '즈',
   sh: '쉬', ch: '취', th: '쓰', wh: '우', ck: '크', ph: '프', qu: '쿠', ng: '응'};
 EN.koVoice = null;
 EN.pickKo = () => { try { const vs = speechSynthesis.getVoices(); EN.koVoice = vs.find(v => /ko[-_]KR/i.test(v.lang) && /yuna|sora|google|female|sun-?hi/i.test(v.name)) || vs.find(v => /ko[-_]KR/i.test(v.lang)) || null; } catch (e) {} };
@@ -67,3 +67,29 @@ function stepRunner(steps, onDone, intro) {
   root.append(prog, slot); show(); return root;
 }
 
+
+/* ---- 🎤 소리 내어 읽기 확인 (말한 문장을 듣고 단어별로 비교) ---- */
+EN.SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+EN.words = t => { let x = String(t).toLowerCase().replace(/won['’]t/g, 'will not').replace(/can['’]t/g, 'can not');
+  [[/n['’]t\b/g, ' not'], [/['’]re\b/g, ' are'], [/['’]m\b/g, ' am'], [/['’]ll\b/g, ' will'], [/['’]ve\b/g, ' have'], [/['’]d\b/g, ' would'], [/['’]s\b/g, '']].forEach(([a, b]) => { x = x.replace(a, b); });
+  return x.replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean); };
+EN.lev = (a, b) => { const m = a.length, n = b.length; if (!m || !n) return m + n; let p = [...Array(n + 1).keys()]; for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[n]; };
+EN.sameWord = (a, b) => { if (a === b || a + 's' === b || b + 's' === a) return true; const L = Math.max(a.length, b.length); return L >= 8 ? EN.lev(a, b) <= 2 : L >= 5 ? EN.lev(a, b) <= 1 : false; };
+EN.match = (target, heardList) => { const tw = EN.words(target); let best = null;
+  (heardList && heardList.length ? heardList : ['']).forEach(heard => { const hw = EN.words(heard); let pos = 0;
+    const res = tw.map(w => { for (let k = pos; k < Math.min(hw.length, pos + 4); k++) if (EN.sameWord(w, hw[k])) { pos = k + 1; return {w, ok: true}; } return {w, ok: false}; });
+    const sc = res.filter(r => r.ok).length; if (!best || sc > best.sc) best = {sc, res}; });
+  return best.res; };
+EN.listenLong = (maxMs, onPart) => new Promise(res => {
+  if (!EN.SR) return res(null);
+  let fin = false, silence = null, r; const finals = []; let interim = '';
+  const end = () => { if (fin) return; fin = true; clearTimeout(silence); clearTimeout(hard); try { r.stop(); } catch (e) {} const alts = [(finals.map(a => a[0]).join(' ') + ' ' + interim).trim()]; if (finals.length === 1) finals[0].slice(1).forEach(a => alts.push((a + ' ' + interim).trim())); res(alts.filter(Boolean)); };
+  try { r = new EN.SR(); } catch (e) { return res(null); }
+  r.lang = 'en-US'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
+  r.onresult = e => { interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const R = e.results[i]; if (R.isFinal) finals.push([...R].map(a => a.transcript)); else interim += R[0].transcript; }
+    onPart && onPart((finals.map(a => a[0]).join(' ') + ' ' + interim).trim()); clearTimeout(silence); silence = setTimeout(end, 1600); };
+  r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { fin = true; res('denied'); } else end(); };
+  r.onend = () => end();
+  const hard = setTimeout(end, maxMs);
+  try { r.start(); } catch (e) { res(null); }
+});

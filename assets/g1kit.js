@@ -233,6 +233,7 @@ G1.problem = (p, opts = {}) => {
     } else {
       card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
       G1.tone(false);
+      if (opts.maxTries && tries >= opts.maxTries) { done = true; card.classList.add('failed'); [...chWrap.children].forEach(c => c.disabled = true); fb.className = 'g1-fb bad'; fb.textContent = '이번 문제는 틀렸어요. 다음 문제에서 힘내요! 💪'; opts.onFail && opts.onFail(); return; }
       const msg = G1.pick(G1.TRY); fb.className = 'g1-fb bad'; fb.textContent = msg;
       if (tries === 1 && p.hint) { extra.innerHTML = ''; const hv = typeof p.hint === 'function' ? p.hint() : h('div', {html: p.hint}); extra.append(h('div', {class: 'g1-hint'}, h('b', {}, '💡 힌트 '), hv)); }
       if (tries >= 2 && p.sol && !p.solAfter && !extra.querySelector('.g1-sol')) extra.append(h('div', {class: 'g1-sol', html: '👀 <b>이렇게 풀어요</b><br>' + p.sol}));

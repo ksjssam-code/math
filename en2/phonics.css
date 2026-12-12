@@ -40,3 +40,9 @@
 .en-blank.ok{color:#11705E;border-color:var(--mint)}
 .en-blank.no{color:var(--bad);border-color:var(--bad)}
 @media (max-width:520px){.en-kb{grid-template-columns:repeat(7,1fr)}.en-key{height:42px;font-size:20px}}
+
+.en-rc{margin-top:14px;padding:12px;border:3px dashed #FFB36B;border-radius:18px;text-align:center;background:#FFF8EE}
+.en-rc-msg{font-family:Jua,sans-serif;font-size:20px;margin:6px 0}
+.en-rc-sent{font-size:26px;line-height:1.5;margin:6px 0}
+.en-rc-sent .sw-ok{color:#1F9D5B;font-weight:bold}.en-rc-sent .sw-no{color:#E0453A;font-weight:bold;text-decoration:underline wavy}
+.en-line.now{background:#FFF1C9;border-radius:12px}.en-line.passed::after{content:' ✅'}

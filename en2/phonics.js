@@ -122,7 +122,7 @@ const enKey = (U, part) => `en-${U.no}-${part}`;
 /* 문제 카드: 듣기 버튼이 있는 고르기 문제 */
 function listenProblem(U, opt) {
   const p = Object.assign({id: 'en-' + Math.random().toString(36).slice(2), tag: `${U.se ? U.title.split(':')[0] : 'Unit ' + U.no} ${opt.tag || ''}`}, opt);
-  const card = G1.problem(p, opt.problemOpts || {});
+  const card = G1.problem(p, Object.assign({}, opt.problemOpts || {}, opt.run ? {onSolve: opt.run.onSolve, onFail: opt.run.onFail, maxTries: opt.run.maxTries} : {}));
   if (opt.play) { const vis = h('div', {class: 'en-listen'}, EN.btn(opt.play, '🔊 다시 듣기', true)); card.insertBefore(vis, card.children[1] || null); setTimeout(() => { EN.stop(); EN.speak(opt.play); }, 250); }
   return card;
 }
@@ -135,6 +135,30 @@ function quizRunner(makeList, n, onDone, intro) {
     slot.innerHTML = ''; draw();
     if (i >= n) { slot.append(h('div', {class: 'g1-big', style: 'text-align:center;margin:20px 0'}, '🎉 Great job!'), h('div', {style: 'text-align:center'}, h('button', {class: 'g1-btn', onclick: () => { list = makeList(); i = 0; solved = 0; show(); }}, '🔄 한 번 더'))); onDone && onDone(); return; }
     const card = list[i]({onSolve: () => { solved++; i++; setTimeout(show, 900); }});
+    slot.append(card);
+  }
+  if (intro) root.append(G1.say(intro));
+  root.append(prog, slot); show();
+  return root;
+}
+
+/* 점수형: n문제, 문제마다 기회 2번, pass개 이상 맞히면 별 */
+function scoreRunner(makeList, n, pass, onDone, intro, label) {
+  const root = h('div'); const prog = h('div', {class: 'g1-progress'}); const slot = h('div');
+  let list = makeList(), i = 0, right = 0; const marks = [];
+  function draw() { prog.innerHTML = ''; for (let k = 0; k < n; k++) prog.append(h('span', {class: marks[k] === 1 ? 'on' : ''}, marks[k] === 1 ? '⭐' : marks[k] === 0 ? '✖' : '☆')); }
+  function show() {
+    slot.innerHTML = ''; draw();
+    if (i >= n) {
+      const ok = right >= pass;
+      slot.append(h('div', {class: 'g1-big', style: 'text-align:center;margin:20px 0'}, `${right} / ${n} ${ok ? '🎉' : '💪'}`),
+        h('div', {style: 'text-align:center;font-size:20px'}, ok ? `와! ${right}개나 맞혔어요! 별을 받아요 ⭐` : `${pass}개 이상 맞히면 별을 받아요. 다시 도전해 봐요!`),
+        h('div', {style: 'text-align:center;margin-top:10px'}, h('button', {class: 'g1-btn', onclick: () => { list = makeList(); i = 0; right = 0; marks.length = 0; show(); }}, '🔄 다시 하기')));
+      logEvent('score', {tag: '전체 채점', q: label, ok: ok ? 'O' : 'X', answer: `${right}/${n}`});
+      if (ok) { G1.tone(true); onDone(); }
+      return;
+    }
+    const card = list[i]({onSolve: () => { marks[i] = 1; right++; i++; setTimeout(show, 900); }, onFail: () => { marks[i] = 0; i++; setTimeout(show, 1400); }, maxTries: 2});
     slot.append(card);
   }
   if (intro) root.append(G1.say(intro));
@@ -168,7 +192,7 @@ function practice(U, done) {
   const make = () => {
     const ws = SH(allWords(U)); const rimes = Object.keys(U.fam);
     const qs = [];
-    ws.slice(0, 8).forEach((w, k) => {
+    [...Array(10).keys()].map(k => ws[k % ws.length]).forEach((w, k) => {
       const t = k % 4;
       if (t === 0) qs.push(o => { const opts = SH([w, ...others(U, w, 2)]); return listenProblem(U, {tag: '듣고 그림 고르기', q: '잘 듣고 알맞은 그림을 골라요.', play: w, choices: {options: opts.map(x => `<span style="font-size:46px">${pic(x)}</span>`), ans: opts.indexOf(w)}, problemOpts: o, sol: `${pic(w)} ${w}`}); });
       if (t === 1) qs.push(o => { const opts = SH([w, ...others(U, w, 2)]); return listenProblem(U, {tag: '듣고 단어 고르기', q: '잘 듣고 알맞은 단어를 골라요.', play: w, choices: {options: opts.map(x => `<span class="en-opt">${x}</span>`), ans: opts.indexOf(w)}, problemOpts: o, sol: w}); });
@@ -178,7 +202,7 @@ function practice(U, done) {
     });
     return qs;
   };
-  return quizRunner(make, 8, done, '듣고 고르기, 보고 고르기를 해요. 8문제를 맞히면 별을 받아요!');
+  return scoreRunner(make, 10, 8, done, '듣고 고르기, 보고 고르기 <b>10문제</b>! 문제마다 기회는 2번, <b>8개 이상</b> 맞히면 별을 받아요!', `Phonics ${U.title} Practice`);
 }
 
 /* ---------------- 3. Practice More ---------------- */
@@ -192,21 +216,22 @@ function practiceMore(U, done) {
     // 새 단어 읽기: 같은 끝소리(라임) 찾기
     const fams = Object.entries(U.extra).filter(([r, xs]) => xs.length);
     SH(fams).slice(0, 2).forEach(([r, xs]) => qs.push(o => { const nw = P(xs); const base = P(U.fam[r]); const wrongR = Object.keys(U.fam).filter(x => x !== r); const wr = wrongR.length ? U.fam[P(wrongR)].slice(0, 2) : ['big', 'pen']; const opts = SH([base, ...wr]); return listenProblem(U, {tag: '새 단어 읽기', q: `처음 보는 단어예요. 읽어 볼까요? <span class="en-opt" style="font-size:40px">${nw}</span><br>이 단어와 <b>끝소리가 같은</b> 단어는?`, choices: {options: opts.map(x => `<span class="en-opt">${x}</span>`), ans: opts.indexOf(base)}, problemOpts: o, hint: () => EN.btn(nw, '🔊 ' + nw), sol: `${nw} - ${base} (둘 다 -${r})`}); }));
-    while (qs.length < 8) { const w = P(allWords(U)); qs.push(o => { const opts = SH([w, ...others(U, w, 2)]); return listenProblem(U, {tag: '읽고 그림 고르기', q: `소리 없이 읽어 봐요! <span class="en-opt" style="font-size:40px">${w}</span>`, choices: {options: opts.map(x => `<span style="font-size:46px">${pic(x)}</span>`), ans: opts.indexOf(w)}, problemOpts: o, hint: () => EN.btn(w, '🔊 소리 듣고 다시 해 보기'), sol: `${w} ${pic(w)}`}); }); }
-    return SH(qs).slice(0, 8);
+    while (qs.length < 10) { const w = P(allWords(U)); qs.push(o => { const opts = SH([w, ...others(U, w, 2)]); return listenProblem(U, {tag: '읽고 그림 고르기', q: `소리 없이 읽어 봐요! <span class="en-opt" style="font-size:40px">${w}</span>`, choices: {options: opts.map(x => `<span style="font-size:46px">${pic(x)}</span>`), ans: opts.indexOf(w)}, problemOpts: o, hint: () => EN.btn(w, '🔊 소리 듣고 다시 해 보기'), sol: `${w} ${pic(w)}`}); }); }
+    return SH(qs).slice(0, 10);
   };
-  return quizRunner(make, 8, done, '이번엔 <b>소리 없이 스스로 읽어요</b>. 틀리면 소리 듣기 힌트가 나와요!');
+  return scoreRunner(make, 10, 8, done, '이번엔 <b>소리 없이 스스로 읽어요</b>. 10문제 중 <b>8개 이상</b> 맞히면 별! 한 번 틀리면 소리 듣기 힌트가 나와요.', `Phonics ${U.title} Practice More`);
 }
 
 /* ---------------- 4. Story & Write ---------------- */
 function storyWrite(U, done) {
-  const root = h('div'); let storyOk = false, spelled = 0; const NEED = 4;
-  const check = () => { if (storyOk && spelled >= NEED) done(); };
+  const root = h('div'); let storyOk = false, spelled = 0, readOk = !EN.SR || !!(S.explore[enKey(U, 'readcheck')]); const NEED = 4;
+  const check = () => { if (storyOk && readOk && spelled >= NEED) done(); };
   // 이야기
   const st = h('div', {class: 'en-story'});
-  st.append(h('div', {class: 'en-story-t'}, `📖 Story · ${U.se ? U.title.split(':')[0] : 'Unit ' + U.no}`), G1.say('한 문장씩 <b>먼저 혼자 읽고</b>, 🔊 를 눌러 맞게 읽었는지 확인해요. 모르는 단어는 눌러 보세요.'));
+  st.append(h('div', {class: 'en-story-t'}, `📖 Story · ${U.se ? U.title.split(':')[0] : 'Unit ' + U.no}`), G1.say(EN.SR ? '아래 <b>🎤 읽기 확인</b>을 누르고 한 문장씩 <b>혼자 소리 내어 읽어요</b>. 앱이 듣고 맞게 읽었는지 알려 줘요. 모든 문장을 통과하면 별!' : '한 문장씩 <b>먼저 혼자 읽고</b>, 🔊 를 눌러 맞게 읽었는지 확인해요. 모르는 단어는 눌러 보세요.'));
+  const lineEls = [];
   U.story.forEach(line => {
-    const ln = h('div', {class: 'en-line'});
+    const ln = h('div', {class: 'en-line'}); lineEls.push(ln);
     ln.append(EN.btn(line, '🔊'));
     const words = h('span', {class: 'en-sent'});
     line.split(' ').forEach(t => { const clean = t.replace(/[^A-Za-z]/g, ''); const isSight = U.sight.includes(clean.toLowerCase()); words.append(h('span', {class: 'en-w' + (isSight ? ' sight' : ''), onclick: () => { EN.stop(); EN.speak(clean); }}, t)); words.append(' '); });
@@ -214,6 +239,46 @@ function storyWrite(U, done) {
   });
   st.append(h('div', {class: 'small'}, `🔷 사이트 워드(통째로 익히는 단어): ${U.sight.join(', ')}`));
   root.append(st);
+  /* 🎤 읽기 확인: 한 문장씩 혼자 읽기 → 앱이 듣고 확인 → 통과하면 다음 문장 */
+  if (EN.SR) {
+    const PASS = 0.7; const panel = h('div', {class: 'en-rc'}); const msg = h('div', {class: 'en-rc-msg'}); const sent = h('div', {class: 'en-rc-sent'}); const heardEl = h('div', {class: 'small'}); const btns = h('div', {class: 'g1-row', style: 'gap:8px;flex-wrap:wrap;justify-content:center'});
+    let on = false, waitR = null; const act = v => { const f = waitR; waitR = null; f && f(v); }; const wait = () => new Promise(r => { waitR = r; });
+    const setBtns = list => { btns.innerHTML = ''; list.forEach(([t, v, c]) => btns.append(h('button', {class: c || 'g1-btn ghost', onclick: () => act(v)}, t))); };
+    const startBtn = h('button', {class: 'g1-btn', onclick: () => run()}, readOk ? '🎤 다시 읽기 확인하기' : '🎤 읽기 확인 시작');
+    panel.append(startBtn, msg, sent, heardEl, btns); st.append(panel);
+    async function run() {
+      if (on) return; on = true; startBtn.classList.add('hide'); let skipped = 0;
+      for (let i = 0; i < U.story.length && on; i++) {
+        const line = U.story[i]; let tries = 0, pass = false;
+        lineEls.forEach(x => x.classList.remove('now')); lineEls[i].classList.add('now'); lineEls[i].scrollIntoView({block: 'center', behavior: 'smooth'});
+        while (on && !pass) {
+          msg.innerHTML = `🎤 <b>${i + 1}번째 문장</b>을 소리 내어 읽어요! <span class="small">(${i + 1} / ${U.story.length})</span>`; sent.textContent = line; heardEl.textContent = ''; setBtns([['⏹ 그만', 'stop']]);
+          const heard = await Promise.race([EN.listenLong(Math.min(20000, 5000 + EN.words(line).length * 1000), t => { heardEl.textContent = '들리는 말: ' + t; }), wait()]);
+          if (heard === 'stop' || !on) { on = false; break; }
+          if (heard === 'denied') { on = false; alert('마이크를 쓸 수 있게 허락해 주세요.'); break; }
+          if (heard === null) { on = false; alert('이 기기에서는 읽기 확인을 할 수 없어요. 크롬에서 열어 주세요.'); readOk = true; check(); break; }
+          tries++; const res = EN.match(line, heard); const sc = res.filter(r => r.ok).length / Math.max(1, res.length);
+          sent.innerHTML = res.map(r => `<span class="${r.ok ? 'sw-ok' : 'sw-no'}">${r.w}</span>`).join(' ');
+          heardEl.textContent = heard && heard[0] ? '내가 읽은 말: ' + heard[0] : '소리가 잘 안 들렸어요. 크게 또박또박 읽어요!';
+          logEvent('attempt', {tag: `Phonics ${U.title} 읽기 확인`, q: line, ok: sc >= PASS ? 'O' : 'X', tries, answer: (heard && heard[0] || '') + ` (${Math.round(sc * 100)}%)`});
+          if (sc >= PASS) { pass = true; G1.tone(true); lineEls[i].classList.add('passed'); msg.innerHTML = sc === 1 ? '🎯 완벽해요!' : '👍 잘 읽었어요!'; G1.speak(sc === 1 ? '완벽해요' : '잘 읽었어요'); await new Promise(r => setTimeout(r, 1300)); }
+          else {
+            G1.tone(false); msg.innerHTML = '😮 빨간 단어를 다시 읽어 볼까요? 🔊 로 들어 봐도 돼요.';
+            const o = [['🔁 다시 읽기', 'again', 'g1-btn'], ['🔊 들어 보기', 'hear']]; if (tries >= 3) o.push(['다음 문장 ▶', 'skip']); o.push(['⏹ 그만', 'stop']);
+            let v; do { setBtns(o); v = await wait(); if (v === 'hear') { EN.stop(); await EN.speak(line, 0.7); } } while (v === 'hear');
+            if (v === 'stop') { on = false; break; } if (v === 'skip') { skipped++; logEvent('attempt', {tag: `Phonics ${U.title} 읽기 확인`, q: line, ok: 'X', tries, answer: '건너뜀'}); break; }
+          }
+        }
+      }
+      lineEls.forEach(x => x.classList.remove('now')); btns.innerHTML = ''; startBtn.classList.remove('hide');
+      if (on) { on = false; const allOk = skipped === 0;
+        msg.innerHTML = allOk ? '🎉 모든 문장을 맞게 읽었어요!' : `끝까지 읽었어요! 건너뛴 문장이 ${skipped}개 있어요. 다시 도전해서 모두 통과해 봐요 💪`; sent.textContent = ''; heardEl.textContent = '';
+        logEvent('score', {tag: '전체 채점', q: `Phonics ${U.title} 이야기 읽기 확인`, ok: allOk ? 'O' : 'X', answer: `${U.story.length}문장 중 건너뜀 ${skipped}`});
+        if (allOk) { readOk = true; S.explore[enKey(U, 'readcheck')] = 1; save(); G1.giveSticker(); check(); } }
+      else { msg.innerHTML = ''; sent.textContent = ''; heardEl.textContent = ''; }
+    }
+    window.addEventListener('hashchange', () => { on = false; act('stop'); }, {once: true});
+  }
   root.append(listenProblem(U, {tag: '이야기 이해', q: U.storyQ.q, choices: {options: U.storyQ.options.map(x => `<span class="en-opt" style="font-size:24px">${x}</span>`), ans: U.storyQ.ans}, problemOpts: {onSolve: () => { storyOk = true; check(); }}}));
   // 쓰기
   root.append(h('h3', {style: 'margin:24px 0 4px'}, '✏️ Write — 소리를 듣고 철자를 맞춰요'));
@@ -333,9 +398,9 @@ function reviewPage(RV) {
    ============================================================ */
 const PARTS = [
   {k: 'learn', n: '1 Learn', d: '듣고 따라 말하기', f: learn},
-  {k: 'practice', n: '2 Practice', d: '듣고 고르기', f: practice},
-  {k: 'more', n: '3 Practice More', d: '스스로 읽기', f: practiceMore},
-  {k: 'story', n: '4 Story & Write', d: '이야기 읽고 철자 쓰기', f: storyWrite},
+  {k: 'practice', n: '2 Practice', d: '듣고 고르기 · 10문제 중 8개', f: practice},
+  {k: 'more', n: '3 Practice More', d: '스스로 읽기 · 10문제 중 8개', f: practiceMore},
+  {k: 'story', n: '4 Story & Write', d: '🎤 이야기 소리 내어 읽기 확인 · 철자 쓰기', f: storyWrite},
   {k: 'ws', n: '📝 Worksheet', d: '학습지: 고르고 직접 쓰기', f: worksheet},
   {k: 'review', n: '🎮 Game', d: '짝 맞추기 놀이', f: review},
 ];
